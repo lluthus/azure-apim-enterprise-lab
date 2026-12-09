@@ -1,0 +1,44 @@
+{
+  "id": "/subscriptions/091cd57b-4eef-4a71-aa97-73bfb6c0d2e1/resourceGroups/rg-apim-lab-dev/providers/Microsoft.ApiManagement/service/apim-lluthus-lab-dev/apis/partner-catalog/operations/get-product",
+  "type": "Microsoft.ApiManagement/service/apis/operations",
+  "name": "get-product",
+  "properties": {
+    "displayName": "Get product",
+    "method": "GET",
+    "urlTemplate": "/products/{sku}",
+    "templateParameters": [
+      {
+        "name": "sku",
+        "type": "",
+        "required": true,
+        "values": []
+      }
+    ],
+    "description": "",
+    "responses": [
+      {
+        "statusCode": 200,
+        "description": "",
+        "representations": [
+          {
+            "contentType": "application/json",
+            "examples": {
+              "default": {
+                "value": {
+                  "sku": "SKU-001",
+                  "name": "Demo drill",
+                  "inStock": true
+                }
+              }
+            },
+            "generatedSample": "{\r\n  \"sku\": \"SKU-001\",\r\n  \"name\": \"Demo drill\",\r\n  \"inStock\": true\r\n}",
+            "sample": "{\r\n  \"sku\": \"SKU-001\",\r\n  \"name\": \"Demo drill\",\r\n  \"inStock\": true\r\n}"
+          }
+        ],
+        "headers": []
+      }
+    ],
+    "policies": null,
+    "effectivePath": null
+  }
+}

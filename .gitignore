@@ -1,0 +1,6 @@
+
+/.azure/
+/apim-artifacts/*
+!/apim-artifacts/apis/
+/apim-artifacts/apis/*
+!/apim-artifacts/apis/partner-catalog/

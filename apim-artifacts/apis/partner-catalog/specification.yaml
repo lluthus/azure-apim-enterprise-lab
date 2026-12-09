@@ -1,0 +1,40 @@
+openapi: 3.0.1
+info:
+  title: Partner Catalog
+  description: ''
+  version: '1.0'
+servers:
+  - url: https://apim-lluthus-lab-dev.azure-api.net/partner-catalog/v1
+paths:
+  '/products/{sku}':
+    get:
+      summary: Get product
+      operationId: get-product
+      parameters:
+        - name: sku
+          in: path
+          required: true
+          schema:
+            type: ''
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              example:
+                sku: SKU-001
+                name: Demo drill
+                inStock: true
+components:
+  securitySchemes:
+    apiKeyHeader:
+      type: apiKey
+      name: Ocp-Apim-Subscription-Key
+      in: header
+    apiKeyQuery:
+      type: apiKey
+      name: subscription-key
+      in: query
+security:
+  - apiKeyHeader: [ ]
+  - apiKeyQuery: [ ]

@@ -1,0 +1,35 @@
+{
+  "id": "/subscriptions/091cd57b-4eef-4a71-aa97-73bfb6c0d2e1/resourceGroups/rg-apim-lab-dev/providers/Microsoft.ApiManagement/service/apim-lluthus-lab-dev/apis/partner-catalog",
+  "type": "Microsoft.ApiManagement/service/apis",
+  "name": "partner-catalog",
+  "properties": {
+    "displayName": "Partner Catalog",
+    "apiRevision": "1",
+    "description": "",
+    "subscriptionRequired": true,
+    "serviceUrl": null,
+    "backendId": null,
+    "path": "partner-catalog/v1",
+    "protocols": [
+      "https"
+    ],
+    "mcpProperties": null,
+    "a2aProperties": null,
+    "isAgent": false,
+    "agent": null,
+    "jsonRpcProperties": null,
+    "authenticationSettings": {
+      "oAuth2": null,
+      "openid": null,
+      "oAuth2AuthenticationSettings": [],
+      "openidAuthenticationSettings": []
+    },
+    "subscriptionKeyParameterNames": {
+      "header": "Ocp-Apim-Subscription-Key",
+      "query": "subscription-key",
+      "bearer": null
+    },
+    "isCurrent": true,
+    "effectivePath": null
+  }
+}
