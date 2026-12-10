@@ -2,7 +2,7 @@
 
 Partiamo da un’API vuota e le facciamo restituire un prodotto di esempio, senza deployare un backend. Poi usiamo APIOps per portare la configurazione dal portale a Git. Se non hai mai usato APIM, segui gli esercizi nell’ordine.
 
-**Verificato nel lab:** Echo API risponde, il mock restituisce il JSON previsto e APIOps estrae sia la specifica sia la policy. La ricostruzione dell’istanza con azd e Bicep è ancora da verificare.
+**Verificato nel lab:** Echo API risponde, il mock restituisce il JSON previsto e APIOps estrae sia la specifica sia la policy. Il template Bicep compila in locale; la ricostruzione su Azure è ancora da verificare.
 
 ## 1. Crea l’istanza e verifica che risponda
 
@@ -113,8 +113,43 @@ Per il solo mock ti aspetti sei file: il filtro, `.gitignore` e i quattro artefa
 
 Quando il diff è a posto puoi fare il commit. Nel nostro lab abbiamo scelto di aggiungere prima anche i file azd/Bicep, quindi non consideriamo questo commit già eseguito.
 
+## 5. Compila il template Bicep in locale
+
+Dal terminale WSL, nella radice del repo, compila il template. Non viene creata nessuna risorsa su Azure:
+
+```bash
+# Compila il template in JSON ARM e scarta l’output, lasciando visibili gli errori.
+az bicep build --file infra/main.bicep --stdout >/dev/null
+```
+
+### Se Bicep non parte su WSL
+
+Nel lab abbiamo visto prima `Permission denied` e poi `Exec format error`. `file` ha rivelato che il binario era vuoto. Se trovi lo stesso problema, controlla il file e l’architettura:
+
+```bash
+# Mostra l’architettura di Ubuntu/WSL.
+uname -m
+# Mostra il tipo del file; nel nostro caso il risultato era "empty".
+file ~/.azure/bin/bicep
+```
+
+Se il file è vuoto e `uname -m` restituisce `x86_64`, esegui questi passaggi:
+
+```bash
+# Conserva il vecchio file con un timestamp nel nome.
+mv ~/.azure/bin/bicep ~/.azure/bin/bicep.bak-$(date +%s) &&
+  # Reinstalla il binario Linux x64.
+  az bicep install --target-platform linux-x64 &&
+  # Verifica che il binario parta (nel lab: v0.49.2).
+  az bicep version &&
+  # Ricompila il template senza produrre un file JSON nel repo.
+  az bicep build --file infra/main.bicep --stdout >/dev/null &&
+  # Stampa OK solo se tutti i comandi precedenti sono riusciti.
+  echo 'Bicep: compilazione OK'
+```
+
+Questo ha sbloccato la compilazione. [Installazione Bicep con Azure CLI](https://learn.microsoft.com/en-us/cli/azure/bicep#az-bicep-install)
+
 ## Prossimo esercizio: ricrea l’istanza da codice
 
-**Ancora da verificare.** Abbiamo iniziato a preparare `azure.yaml` e `infra/` con `azd init --minimal` come punto di partenza. Il primo tentativo di compilazione su WSL si è fermato prima di leggere il template, con `Permission denied` sul binario `~/.azure/bin/bicep`. Non abbiamo ancora un esito positivo di compilazione o provisioning.
-
-L’idea è semplice: **azd + Bicep** creano l’istanza, **APIOps** ci rimette dentro l’API. Il test sarà ottenere lo stesso `200 OK` e lo stesso JSON su un’istanza appena creata, senza rifare i clic nel portale. Poi proveremo a promuovere lo stesso commit da DEV a PROD con approvazione.
+**Provisioning ancora da verificare.** azd + Bicep creano l’istanza, APIOps ci rimette dentro l’API. Il test sarà ottenere lo stesso `200 OK` e lo stesso JSON su un’istanza appena creata, senza rifare i clic nel portale. Poi proveremo a promuovere lo stesso commit da DEV a PROD con approvazione.
