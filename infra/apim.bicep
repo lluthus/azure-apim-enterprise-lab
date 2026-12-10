@@ -1,3 +1,4 @@
+@minLength(1)
 param name string
 param location string
 param publisherEmail string
