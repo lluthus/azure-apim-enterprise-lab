@@ -1,0 +1,120 @@
+# Guida pratica ad Azure API Management
+
+Partiamo da un’API vuota e le facciamo restituire un prodotto di esempio, senza deployare un backend. Poi usiamo APIOps per portare la configurazione dal portale a Git. Se non hai mai usato APIM, segui gli esercizi nell’ordine.
+
+**Verificato nel lab:** Echo API risponde, il mock restituisce il JSON previsto e APIOps estrae sia la specifica sia la policy. La ricostruzione dell’istanza con azd e Bicep è ancora da verificare.
+
+## 1. Crea l’istanza e verifica che risponda
+
+Usa una sottoscrizione Azure di test e un resource group dedicato. Nel portale cerca **API Management services → Create**. Nella scheda **Basics**:
+
+- Scegli un gruppo, per esempio `rg-apim-lab-dev`, e una regione disponibile nella tua sottoscrizione.
+- Scegli un nome APIM univoco. Negli esempi sotto lo indichiamo come `nome-della-tua-istanza`.
+- Imposta il tier **Developer**. Per l’organizzazione va bene `Lluthus Lab`; come email amministrativa usa la tua.
+- Lascia le altre impostazioni ai valori predefiniti. Non serve un dominio personalizzato.
+
+Premi **Review + create → Create** e aspetta che il provisioning sia completato. Developer è pensato per sviluppo e test: costa anche quando non fai chiamate. Prima di lasciare il lab acceso, controlla il prezzo nella tua regione. [Creazione dell’istanza](https://learn.microsoft.com/en-us/azure/api-management/get-started-create-service-instance) · [Prezzi APIM](https://azure.microsoft.com/it-it/pricing/details/api-management/)
+
+Apri l’istanza e vai su **APIs → Echo API → Test**. Seleziona un’operazione **GET** e premi **Send**. Se vedi `200 OK`, il gateway risponde. Lascia Echo com’è: ora creiamo la nostra API.
+
+## 2. Crea Partner Catalog e aggiungi il mock
+
+1. Vai su **APIs → + Add API → HTTP → Full**. Usa **Display name** `Partner Catalog`, **Name** `partner-catalog` e **API URL suffix** `partner-catalog/v1`. Lascia **Web service URL** e **Products** vuoti. Se compare **Gateways**, scegli **Managed**. Premi **Create**.
+2. In **Design → + Add Operation**, imposta **Display name** `Get product`, metodo `GET` e percorso `/products/{sku}`. Non ripetere il suffisso: APIM lo aggiunge davanti al percorso dell’operazione.
+3. In **Responses** aggiungi `200 OK`, poi **Add representation → application/json**. Incolla questo JSON in **Sample** e salva:
+
+```json
+{"sku":"SKU-001","name":"Demo drill","inStock":true}
+```
+
+4. In **Design**, seleziona **Get product** (non **All operations**). Vai su **Inbound processing → + Add policy → Mock responses**, scegli `200 OK, application/json` e salva.
+5. In **Test → Get product**, imposta `sku` a `SKU-001` e premi **Send**. Il percorso pubblico è `GET /partner-catalog/v1/products/SKU-001`. Ti aspetti `200 OK` con il JSON sopra, senza un backend.
+
+Il sample descrive la risposta; la policy `mock-response` fa sì che APIM la restituisca davvero. Per vedere la differenza, puoi provare un altro SKU: il sample è fisso. [Guida Microsoft al mock](https://learn.microsoft.com/azure/api-management/mock-api-responses?tabs=azure-portal)
+
+**Perché quel percorso?** `/products` indica la collezione e `{sku}` un suo elemento. Il plurale è una convenzione. Nel lab `/v1` è scritto nel suffisso dell’API: ha l’aspetto di un URL versionato, ma non abbiamo ancora creato un [Version Set di APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-versions).
+
+## 3. Estrai la configurazione con APIOps CLI
+
+Su Windows abbiamo usato VS Code da Ubuntu/WSL, con il repo nella home Linux. Non serve un Dev Container per questo esercizio. Da Ubuntu:
+
+```bash
+mkdir -p ~/projects
+cd ~/projects
+git clone https://github.com/lluthus/azure-apim-enterprise-lab.git
+cd azure-apim-enterprise-lab
+code .
+```
+
+Nel terminale del repo verifica di avere **Node.js 22+**, npm e Azure CLI. Installa APIOps CLI e accedi ad Azure:
+
+```bash
+node --version
+az version
+npm install -g @azure-tools/apiops-cli
+apiops --version
+az login
+az account show --query name -o tsv
+```
+
+Controlla che la sottoscrizione attiva sia quella del lab. Se non lo è, selezionala con `az account set --subscription '<ID-o-nome-sottoscrizione>'` prima di proseguire.
+
+Crea `configuration.extractor.yaml` nella radice:
+
+```yaml
+apiNames:
+  - partner-catalog
+```
+
+Il filtro usa il **Name** dell’API, non il suo URL. Se hai già una cartella `apim-artifacts` con modifiche locali, controllala prima di riestrarre. Sostituisci i nomi di esempio sotto con i tuoi ed esegui:
+
+```bash
+apiops extract \
+  --subscription-id "$(az account show --query id -o tsv)" \
+  --resource-group rg-apim-lab-dev \
+  --service-name nome-della-tua-istanza \
+  --output ./apim-artifacts \
+  --filter ./configuration.extractor.yaml
+
+find apim-artifacts -type f | sort
+grep -rl --include='*.xml' 'mock-response' apim-artifacts
+```
+
+Sotto `apim-artifacts/apis/partner-catalog/`, nel lab abbiamo trovato:
+
+- `specification.yaml`: contratto OpenAPI.
+- `apiInformation.json`: configurazione dell’API in APIM.
+- `operations/get-product/operationInformation.json`: configurazione dell’operazione.
+- `operations/get-product/policy.xml`: la policy del mock; è il file che ci aspettiamo dal `grep`.
+
+L’estrazione non modifica Azure. Nel nostro output c’erano anche gruppi, prodotti, associazioni del gateway e sottoscrizioni APIM. Per questo esercizio non ci servono. [Guida APIOps CLI](https://github.com/Azure/apiops-cli/blob/main/docs/getting-started.md)
+
+## 4. Prepara il commit senza includere gli extra
+
+Aggiungi queste regole al `.gitignore` del repo se non sono già presenti:
+
+```gitignore
+/.azure/
+/apim-artifacts/*
+!/apim-artifacts/apis/
+/apim-artifacts/apis/*
+!/apim-artifacts/apis/partner-catalog/
+```
+
+Controlla con `git status --short --untracked-files=all`. Gli extra restano sul disco ma non dovrebbero comparire tra i file non tracciati. Se erano già in staging, `.gitignore` non li rimuove: in quel caso toglili dallo staging prima di continuare.
+
+```bash
+git add -- .gitignore configuration.extractor.yaml apim-artifacts/apis/partner-catalog/
+git diff --cached --name-only
+git diff --cached
+```
+
+Per il solo mock ti aspetti sei file: il filtro, `.gitignore` e i quattro artefatti del catalogo. Il repo è pubblico: rivedi il diff prima di qualsiasi commit e push. Non includere credenziali, chiavi APIM, esportazioni delle sottoscrizioni o dati privati. `.gitignore` non può proteggere un segreto scritto dentro un file che stai tracciando.
+
+Quando il diff è a posto puoi fare il commit. Nel nostro lab abbiamo scelto di aggiungere prima anche i file azd/Bicep, quindi non consideriamo questo commit già eseguito.
+
+## Prossimo esercizio: ricrea l’istanza da codice
+
+**Ancora da verificare.** Abbiamo iniziato a preparare `azure.yaml` e `infra/` con `azd init --minimal` come punto di partenza. Il primo tentativo di compilazione su WSL si è fermato prima di leggere il template, con `Permission denied` sul binario `~/.azure/bin/bicep`. Non abbiamo ancora un esito positivo di compilazione o provisioning.
+
+L’idea è semplice: **azd + Bicep** creano l’istanza, **APIOps** ci rimette dentro l’API. Il test sarà ottenere lo stesso `200 OK` e lo stesso JSON su un’istanza appena creata, senza rifare i clic nel portale. Poi proveremo a promuovere lo stesso commit da DEV a PROD con approvazione.
