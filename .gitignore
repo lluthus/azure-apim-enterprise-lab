@@ -4,3 +4,4 @@
 !/apim-artifacts/apis/
 /apim-artifacts/apis/*
 !/apim-artifacts/apis/partner-catalog/
+.azure
