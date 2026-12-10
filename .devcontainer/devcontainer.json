@@ -1,0 +1,27 @@
+{
+  "name": "Azure APIM Enterprise Lab",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "AZURE_BICEP_USE_BINARY_FROM_PATH": "true"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/azure-cli:1": {
+      "version": "2.94.1",
+      "installBicep": true,
+      "bicepVersion": "v0.49.2"
+    },
+    "ghcr.io/azure/azure-dev/azd:0": {
+      "version": "1.37.2"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-azuretools.vscode-bicep"
+      ]
+    }
+  }
+}
