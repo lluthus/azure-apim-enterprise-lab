@@ -3,8 +3,6 @@ info:
   title: Partner Catalog
   description: ''
   version: '1.0'
-servers:
-  - url: https://apim-lluthus-lab-dev.azure-api.net/partner-catalog/v1
 paths:
   '/products/{sku}':
     get:
@@ -15,10 +13,10 @@ paths:
           in: path
           required: true
           schema:
-            type: ''
+            type: string
       responses:
         '200':
-          description: ''
+          description: Product details.
           content:
             application/json:
               example:
