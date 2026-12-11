@@ -382,6 +382,12 @@ jobs:
 
 Nel lab abbiamo portato su `main` [solo il file di verifica](../.github/workflows/check-apim-dev-oidc.yml), senza includere il Publisher o le configurazioni generate. Se stai rifacendo l’esercizio, tieni separato anche tu questo commit. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Nel lab il test è passato su `main`: GitHub ha fatto login via OIDC e ha letto il gruppo e l’APIM DEV. Questo non prova ancora che il Publisher riesca a scrivere. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
+### Primo push: GitHub ha fermato il Publisher prima dell’esecuzione
+
+Il push a `main` del commit `e2d1204` ha effettivamente attivato il Publisher. GitHub ha mostrato `Action required` e ha bloccato il workflow perché il file poteva essere rischioso. Questo avviso di sicurezza è distinto dal gate di approvazione dell’ambiente `prod`. Il login manuale di sola lettura era già passato.
+
+Non approvare la run bloccata. Nel file generato, uno step riceve tutti i secret disponibili tramite `toJSON(secrets)` per sostituire i segnaposto. Non sappiamo se sia il motivo preciso del blocco, ma in questo lab non ci sono override attivi che richiedano quella sostituzione. Prima di riprovare, rivedi il workflow, passa esplicitamente solo i valori richiesti e usa una versione riproducibile di APIOps. [Buone pratiche di sicurezza GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use)
+
 ### Cosa resta da verificare
 
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
