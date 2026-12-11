@@ -388,6 +388,8 @@ Il push a `main` del commit `e2d1204` ha effettivamente attivato il Publisher. G
 
 Non approvare la run bloccata. Nel file generato, uno step riceve tutti i secret disponibili tramite `toJSON(secrets)` per sostituire i segnaposto. Non sappiamo se sia il motivo preciso del blocco, ma in questo lab non ci sono override attivi che richiedano quella sostituzione. Prima di riprovare, rivedi il workflow, passa esplicitamente solo i valori richiesti e usa una versione riproducibile di APIOps. [Buone pratiche di sicurezza GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use)
 
+La [PR #12](https://github.com/lluthus/azure-apim-enterprise-lab/pull/12) rimuove solo la sostituzione dei token dal Publisher, senza togliere il supporto agli override DEV/PROD. La modifica è da integrare e testare. Una futura esercitazione userà due URL backend diversi e un Named Value collegato a Key Vault: così separiamo configurazione per ambiente, segreti del backend e login OIDC.
+
 ### Cosa resta da verificare
 
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
