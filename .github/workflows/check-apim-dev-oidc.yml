@@ -1,0 +1,35 @@
+name: Check APIM DEV OIDC
+
+# Si avvia a mano, non al push.
+on: workflow_dispatch
+
+# Consente di chiedere a GitHub il token OIDC per Azure.
+permissions:
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Usa i secret e il subject federato dell'ambiente dev.
+    environment: dev
+    steps:
+      - name: Login in Azure senza client secret
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verifica il gruppo e l'APIM DEV in sola lettura
+        env:
+          APIM_RG: ${{ secrets.APIM_RESOURCE_GROUP_DEV }}
+          APIM_NAME: ${{ secrets.APIM_SERVICE_NAME_DEV }}
+        run: |
+          set -euo pipefail
+          # Confronta il target con l'istanza DEV attesa.
+          test "$APIM_RG" = "rg-apim-lab-dev"
+          test "$APIM_NAME" = "apim-lluthus-lab-dev"
+          # Legge il gruppo e l'istanza, senza stampare i dettagli.
+          az group show --name "$APIM_RG" --output none
+          az apim show --resource-group "$APIM_RG" --name "$APIM_NAME" --output none
+          echo "Login OIDC e lettura APIM DEV riusciti."
