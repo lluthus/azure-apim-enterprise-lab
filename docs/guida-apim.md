@@ -338,7 +338,7 @@ Nel portale Azure abbiamo aperto **Access control (IAM) → Add role assignment*
 
 In entrambi i casi, in **Members → User, group, or service principal → Select members**, abbiamo selezionato la stessa app usata per la federazione, non l’utente che sta lavorando nel portale. Non abbiamo assegnato ruoli all’intera sottoscrizione.
 
-### Verifica OIDC senza pubblicare (da eseguire)
+### Verifica OIDC senza pubblicare
 
 Prima del Publisher, crea un workflow manuale in `.github/workflows/check-apim-dev-oidc.yml`. L’esempio usa i due nomi del nostro lab: sostituiscili se stai rifacendo l’esercizio con risorse diverse. Il job verifica i nomi attesi, fa il login e chiama solo comandi di lettura.
 
@@ -380,10 +380,10 @@ jobs:
           echo "Login OIDC e lettura APIM DEV riusciti."
 ```
 
-Nel lab abbiamo portato su `main` [solo il file di verifica](../.github/workflows/check-apim-dev-oidc.yml), senza includere il Publisher o le configurazioni generate. Se stai rifacendo l’esercizio, tieni separato anche tu questo commit. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Se il test passa, prova il Publisher e verifica il mock. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+Nel lab abbiamo portato su `main` [solo il file di verifica](../.github/workflows/check-apim-dev-oidc.yml), senza includere il Publisher o le configurazioni generate. Se stai rifacendo l’esercizio, tieni separato anche tu questo commit. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Nel lab il test è passato su `main`: GitHub ha fatto login via OIDC e ha letto il gruppo e l’APIM DEV. Questo non prova ancora che il Publisher riesca a scrivere. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ### Cosa resta da verificare
 
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
 
-A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
+A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC in sola lettura è verificato; restano da collaudare il publish da GitHub e il gate PROD.
