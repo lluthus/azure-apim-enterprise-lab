@@ -329,10 +329,61 @@ Usa un’app registrata per il lab, per esempio `github-apim-lab-dev`, nella dir
 
 GitHub usa un token temporaneo per farsi riconoscere da Entra; non serve creare un client secret. Nel lab abbiamo salvato la credenziale DEV. I permessi sulle risorse Azure si assegnano a parte.
 
+### Assegna i permessi solo su DEV
+
+Nel portale Azure abbiamo aperto **Access control (IAM) → Add role assignment** in due posti diversi:
+
+1. Sul gruppo di risorse DEV: **Reader**, per il controllo iniziale di APIOps sul gruppo.
+2. Sulla singola istanza APIM DEV: **API Management Service Contributor**, per permettere al Publisher di scrivere API e policy.
+
+In entrambi i casi, in **Members → User, group, or service principal → Select members**, abbiamo selezionato la stessa app usata per la federazione, non l’utente che sta lavorando nel portale. Non abbiamo assegnato ruoli all’intera sottoscrizione.
+
+### Verifica OIDC senza pubblicare (da eseguire)
+
+Prima del Publisher, crea un workflow manuale in `.github/workflows/check-apim-dev-oidc.yml`. L’esempio usa i due nomi del nostro lab: sostituiscili se stai rifacendo l’esercizio con risorse diverse. Il job verifica i nomi attesi, fa il login e chiama solo comandi di lettura.
+
+```yaml
+name: Check APIM DEV OIDC
+
+# Si avvia a mano, non al push.
+on: workflow_dispatch
+
+# Consente di chiedere a GitHub il token OIDC per Azure.
+permissions:
+  id-token: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Usa i secret e il subject federato dell'ambiente dev.
+    environment: dev
+    steps:
+      - name: Login in Azure senza client secret
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verifica il gruppo e l'APIM DEV in sola lettura
+        env:
+          APIM_RG: ${{ secrets.APIM_RESOURCE_GROUP_DEV }}
+          APIM_NAME: ${{ secrets.APIM_SERVICE_NAME_DEV }}
+        run: |
+          set -euo pipefail
+          # Confronta il target con l'istanza DEV attesa.
+          test "$APIM_RG" = "rg-apim-lab-dev"
+          test "$APIM_NAME" = "apim-lluthus-lab-dev"
+          # Legge il gruppo e l'istanza, senza stampare i dettagli.
+          az group show --name "$APIM_RG" --output none
+          az apim show --resource-group "$APIM_RG" --name "$APIM_NAME" --output none
+          echo "Login OIDC e lettura APIM DEV riusciti."
+```
+
+Porta su `main` il solo file di verifica, separato dal commit con il Publisher e le configurazioni generate. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Se il test passa, prova il Publisher e verifica il mock. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
 ### Cosa resta da verificare
 
-- Assegnare all’identità federata i ruoli sul solo DEV: **Reader** sul gruppo, **API Management Service Contributor** sull’istanza APIM. Non servono ruoli sull’intera sottoscrizione.
-- Fare prima un workflow manuale di sola lettura: login OIDC, lettura del gruppo e verifica del nome dell’APIM DEV. Solo dopo provare il Publisher e richiamare il mock.
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
 
-A questo punto abbiamo generato i file in locale, verificato i nomi dei secret e salvato la credenziale. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
+A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
