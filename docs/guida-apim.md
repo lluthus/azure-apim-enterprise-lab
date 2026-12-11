@@ -279,3 +279,11 @@ Se il piano contiene solo il catalogo, l’operazione e la policy prevista, senz
 Il dry-run ci ha mostrato le operazioni pianificate, ma il publish reale è fallito con `ValidationError`. Nell’export il tipo di `sku` era vuoto sia nell’OpenAPI sia nei metadati dell’operazione. La [PR #9](https://github.com/lluthus/azure-apim-enterprise-lab/pull/9) lo ha impostato a `string` in entrambi e ha rimosso l’URL del gateway DEV da `servers`: il mock non ha un backend. La specifica corretta passa la validazione OpenAPI. Abbiamo poi eseguito il dry-run e il publish di `b03a572` su `prod-sim`: APIOps ha riportato 3 creazioni/aggiornamenti, 1 patch, 0 cancellazioni e nessun errore. Abbiamo verificato anche la risposta del gateway dal portale: in **APIs → Partner Catalog → Get product → Test** abbiamo provato `sku=SKU-001`. L’operazione è riuscita; il risultato atteso era `200 OK` con il JSON del mock. Questo conclude la prova manuale di ricostruzione e publish, non quella di approvazione in GitHub.
 
 **Controlla lo SHA prima di riprovare.** `git pull` aggiorna i file del checkout, ma non cambia ciò che estrae `git archive <vecchio-SHA>`. Se ripeti il comando con il commit precedente, pubblichi ancora l’artefatto difettoso. Riparti dal dry-run con lo SHA corretto.
+
+## Prossimo esercizio: approvazione in GitHub Actions
+
+Per la prossima prova chiamiamo gli ambienti `dev` e `prod` sia in GitHub sia in azd. Qui `prod` è la produzione simulata del lab. `prod-sim` era il nome del collaudo manuale già fatto: non rinominare quell’istanza e non crearne una nuova solo per preparare il workflow.
+
+Il generatore APIOps ha rifiutato il trattino in `prod-sim`. Prova `apiops init --ci github-actions --environments dev,prod --non-interactive` in una cartella temporanea: nella radice del repo c’è già il filtro di estrazione, che non va sovrascritto con `--force`.
+
+Il template Bicep usa già il nome dell’ambiente per scegliere il gruppo. Quando sarà il momento del collaudo, `azd env new prod` creerà la configurazione locale; solo il provisioning creerà le risorse. Controlla prima con `azd provision --preview -e prod`. Il gate GitHub resta da configurare e testare.
