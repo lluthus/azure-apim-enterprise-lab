@@ -280,10 +280,59 @@ Il dry-run ci ha mostrato le operazioni pianificate, ma il publish reale è fall
 
 **Controlla lo SHA prima di riprovare.** `git pull` aggiorna i file del checkout, ma non cambia ciò che estrae `git archive <vecchio-SHA>`. Se ripeti il comando con il commit precedente, pubblichi ancora l’artefatto difettoso. Riparti dal dry-run con lo SHA corretto.
 
-## Prossimo esercizio: approvazione in GitHub Actions
+## 9. Prepara GitHub Actions per APIOps
 
-Per la prossima prova chiamiamo gli ambienti `dev` e `prod` sia in GitHub sia in azd. Qui `prod` è la produzione simulata del lab. `prod-sim` era il nome del collaudo manuale già fatto: non rinominare quell’istanza e non crearne una nuova solo per preparare il workflow.
+Il publish manuale su `prod-sim` ha funzionato. Ora facciamo eseguire il publish a GitHub Actions. Per questa prova usiamo `dev` e `prod` sia in GitHub sia in azd. Qui `prod` significa produzione **simulata**. `prod-sim` resta il nome dell’esercizio precedente: non serve rinominare o creare risorse per preparare i workflow.
 
-Il generatore APIOps ha rifiutato il trattino in `prod-sim`. Prova `apiops init --ci github-actions --environments dev,prod --non-interactive` in una cartella temporanea: nella radice del repo c’è già il filtro di estrazione, che non va sovrascritto con `--force`.
+### Genera i workflow e conserva il filtro di estrazione
 
-Il template Bicep usa già il nome dell’ambiente per scegliere il gruppo. Quando sarà il momento del collaudo, `azd env new prod` creerà la configurazione locale; solo il provisioning creerà le risorse. Controlla prima con `azd provision --preview -e prod`. Il gate GitHub resta da configurare e testare.
+Il generatore si è fermato due volte: prima perché nella radice c’era già `configuration.extractor.yaml`, poi perché non accetta il trattino in `prod-sim`. Con `dev,prod` la generazione locale è riuscita. Nel lab abbiamo ripristinato il nostro filtro dopo la generazione; per replicare l’esercizio senza sovrascrivere niente, genera i file in una cartella temporanea:
+
+```bash
+# Crea una cartella di lavoro temporanea.
+scaffold=$(mktemp -d)
+
+# Genera i file solo nella cartella temporanea e mostra cosa è stato creato.
+(
+  cd "$scaffold" &&
+  apiops init --ci github-actions --environments dev,prod --non-interactive &&
+  find . -maxdepth 4 -type f | sort
+)
+```
+
+Confronta i file generati prima di portarli nel repo: conserva il tuo `configuration.extractor.yaml` e controlla i riferimenti a `dev` e `prod`. Questo comando non modifica Azure. Se avevi già usato `--force` nella radice del repo, puoi ripristinare **solo** il filtro con `git restore --source=HEAD -- configuration.extractor.yaml`, a patto che la versione da tenere sia già committata.
+
+Nel modello generato, **Extractor** parte a mano. **Publisher** può partire a mano oppure su un push a `main` che corrisponde ai filtri dei percorsi nel suo YAML, non su un semplice commit locale. Il percorso automatico punta a `dev`; non c’è un passaggio automatico da DEV a PROD. Nel Publisher, dopo il dry-run parte il publish vero senza una pausa intermedia: non usarlo per provare soltanto il login.
+
+### Configura i cinque valori di DEV in GitHub
+
+Nel repo, apri **Settings → Environments → dev**. Aggiungi questi cinque **Environment secrets**: il workflow generato li cerca in `secrets`, quindi non metterli in **Environment variables** o nei file del repo.
+
+| Nome | Valore |
+| --- | --- |
+| `APIM_RESOURCE_GROUP_DEV` | Nome del gruppo di risorse DEV |
+| `APIM_SERVICE_NAME_DEV` | Nome dell’istanza APIM DEV, non l’URL del gateway |
+| `AZURE_SUBSCRIPTION_ID` | ID della sottoscrizione Azure del lab |
+| `AZURE_TENANT_ID` | Directory (tenant) ID di Microsoft Entra |
+| `AZURE_CLIENT_ID` | Application (client) ID dell’app registrata per GitHub, non Object ID |
+
+Nel lab abbiamo verificato che tutti e cinque i nomi compaiono nell’ambiente `dev`. I valori sono mascherati: li verificheremo indirettamente con il login e la lettura dell’istanza.
+
+### Collega l’ambiente DEV all’app in Entra
+
+Usa un’app registrata per il lab, per esempio `github-apim-lab-dev`, nella directory della sottoscrizione. In **App registrations → app → Certificates & secrets → Federated credentials → Add credential**, scegli **GitHub Actions deploying Azure resources**:
+
+1. In **Organization** metti il proprietario GitHub del repo, anche se è un account personale. In **Repository** metti il nome del repo senza il proprietario.
+2. Se il portale chiede **Organization ID** e **Repository ID**, prendi gli ID numerici dalla risposta della [GitHub REST API per il repository](https://docs.github.com/en/rest/repos/repos#get-a-repository): sono rispettivamente `owner.id` e `id`. Non sono gli ID di Azure.
+3. Per **Entity type** scegli **Environment** e indica `dev`, come nel job di GitHub.
+4. Controlla il **Subject identifier**: nel formato con ID mostrato dal portale è `repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:dev`. Deve corrispondere esattamente al subject emesso da GitHub. Dai alla credenziale un nome come `github-dev` e salva. [Formato dei subject OIDC in Microsoft Learn](https://learn.microsoft.com/entra/workload-id/workload-identities-github-immutable-subjects)
+
+GitHub usa un token temporaneo per farsi riconoscere da Entra; non serve creare un client secret. I permessi sulle risorse Azure si assegnano a parte.
+
+### Cosa resta da verificare
+
+- Confermare il salvataggio della credenziale federata e assegnare alla sua identità i ruoli sul solo DEV: **Reader** sul gruppo, **API Management Service Contributor** sull’istanza APIM. Non servono ruoli sull’intera sottoscrizione.
+- Fare prima un workflow manuale di sola lettura: login OIDC, lettura del gruppo e verifica del nome dell’APIM DEV. Solo dopo provare il Publisher e richiamare il mock.
+- Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
+
+A questo punto abbiamo generato i file in locale e verificato i nomi dei secret. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
