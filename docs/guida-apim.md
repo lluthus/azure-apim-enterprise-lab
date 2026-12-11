@@ -224,6 +224,12 @@ Abbiamo provato anche un ambiente separato, `dev-rebuild`. Crealo localmente con
 # Crea solo la configurazione locale dell’ambiente.
 azd env new prod-sim
 
+# Usa i valori del tuo lab, senza copiarli nel repo.
+azd env set AZURE_SUBSCRIPTION_ID '<ID-sottoscrizione>' -e prod-sim
+azd env set AZURE_LOCATION '<regione>' -e prod-sim
+read -r -p 'Email amministratore APIM: ' APIM_EMAIL
+azd env set APIM_PUBLISHER_EMAIL "$APIM_EMAIL" -e prod-sim
+
 # Controlla che l’anteprima crei solo il gruppo e l’APIM di prod-sim.
 azd provision --preview -e prod-sim
 ```
