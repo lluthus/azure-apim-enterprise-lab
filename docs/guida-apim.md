@@ -327,12 +327,12 @@ Usa un’app registrata per il lab, per esempio `github-apim-lab-dev`, nella dir
 3. Per **Entity type** scegli **Environment** e indica `dev`, come nel job di GitHub.
 4. Controlla il **Subject identifier**: nel formato con ID mostrato dal portale è `repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:dev`. Deve corrispondere esattamente al subject emesso da GitHub. Dai alla credenziale un nome come `github-dev` e salva. [Formato dei subject OIDC in Microsoft Learn](https://learn.microsoft.com/entra/workload-id/workload-identities-github-immutable-subjects)
 
-GitHub usa un token temporaneo per farsi riconoscere da Entra; non serve creare un client secret. I permessi sulle risorse Azure si assegnano a parte.
+GitHub usa un token temporaneo per farsi riconoscere da Entra; non serve creare un client secret. Nel lab abbiamo salvato la credenziale DEV. I permessi sulle risorse Azure si assegnano a parte.
 
 ### Cosa resta da verificare
 
-- Confermare il salvataggio della credenziale federata e assegnare alla sua identità i ruoli sul solo DEV: **Reader** sul gruppo, **API Management Service Contributor** sull’istanza APIM. Non servono ruoli sull’intera sottoscrizione.
+- Assegnare all’identità federata i ruoli sul solo DEV: **Reader** sul gruppo, **API Management Service Contributor** sull’istanza APIM. Non servono ruoli sull’intera sottoscrizione.
 - Fare prima un workflow manuale di sola lettura: login OIDC, lettura del gruppo e verifica del nome dell’APIM DEV. Solo dopo provare il Publisher e richiamare il mock.
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
 
-A questo punto abbiamo generato i file in locale e verificato i nomi dei secret. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
+A questo punto abbiamo generato i file in locale, verificato i nomi dei secret e salvato la credenziale. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC, il publish da GitHub e il gate PROD non sono ancora collaudati.
