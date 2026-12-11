@@ -9,7 +9,7 @@
     "templateParameters": [
       {
         "name": "sku",
-        "type": "",
+        "type": "string",
         "required": true,
         "values": []
       }
@@ -18,7 +18,7 @@
     "responses": [
       {
         "statusCode": 200,
-        "description": "",
+        "description": "Product details.",
         "representations": [
           {
             "contentType": "application/json",
