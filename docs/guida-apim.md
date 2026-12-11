@@ -380,7 +380,7 @@ jobs:
           echo "Login OIDC e lettura APIM DEV riusciti."
 ```
 
-Porta su `main` il solo file di verifica, separato dal commit con il Publisher e le configurazioni generate. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Se il test passa, prova il Publisher e verifica il mock. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+Nel lab abbiamo portato su `main` [solo il file di verifica](../.github/workflows/check-apim-dev-oidc.yml), senza includere il Publisher o le configurazioni generate. Se stai rifacendo l’esercizio, tieni separato anche tu questo commit. GitHub rende disponibile l’avvio manuale quando il file esiste sul branch predefinito. In **Actions → Check APIM DEV OIDC → Run workflow**, scegli `main`. Se il test passa, prova il Publisher e verifica il mock. [Avvio manuale di un workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
 ### Cosa resta da verificare
 
