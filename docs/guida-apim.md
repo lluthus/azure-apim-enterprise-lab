@@ -215,7 +215,7 @@ Abbiamo provato anche un ambiente separato, `dev-rebuild`. Crealo localmente con
 
 ## 7. Usa un PROD simulato solo per la prova
 
-**Da eseguire.** Per fare una prova il più possibile simile al DEV, usiamo lo stesso template e il tier **Developer** anche per `prod-sim`. Teniamo l’istanza accesa solo per il collaudo. Un secondo APIM Developer è a pagamento anche senza traffico. Il tier Consumption può andare bene per provare il mock e l’approvazione a basso costo, ma non per convalidare tutte le funzionalità esercitate in DEV.
+Per fare una prova il più possibile simile al DEV, usiamo lo stesso template e il tier **Developer** anche per `prod-sim`. Teniamo l’istanza accesa solo per il collaudo. Un secondo APIM Developer è a pagamento anche senza traffico. Il tier Consumption può andare bene per provare il mock e l’approvazione a basso costo, ma non per convalidare tutte le funzionalità esercitate in DEV.
 
 1. Prima chiudi il confronto del DEV. Dopo aver unito l’allineamento Bicep, rifai `azd provision --preview -e dev` e controlla ogni differenza. Per questa prova non serve applicare l’infrastruttura a DEV.
 2. Crea un ambiente locale `prod-sim`. Imposta gli stessi valori di sottoscrizione, regione ed email mostrati sopra, sostituendo `-e dev` con `-e prod-sim`. Lascia non impostato `APIM_SERVICE_NAME`, così il template genera un nome diverso da DEV.
@@ -234,8 +234,56 @@ azd env set APIM_PUBLISHER_EMAIL "$APIM_EMAIL" -e prod-sim
 azd provision --preview -e prod-sim
 ```
 
-3. Solo dopo aver controllato la preview ed essere pronto a sostenere il costo, esegui `azd provision -e prod-sim`. Verifica che il gruppo sia `rg-apim-lab-prod-sim`. Per leggere il nome dell’APIM creato usa `azd env get-value APIM_NAME -e prod-sim`.
+3. Solo dopo aver controllato la preview ed essere pronto a sostenere il costo, esegui `azd provision -e prod-sim`. Verifica che il gruppo sia `rg-apim-lab-prod-sim`. Per leggere il nome dell’APIM creato usa `azd env get-value APIM_NAME -e prod-sim`. Nel lab abbiamo verificato la creazione del gruppo e dell’istanza in Italy North, senza applicare modifiche a DEV.
 4. Da un checkout pulito, usa APIOps per fare la preview del publish verso `prod-sim`. Il commit da pubblicare deve essere **lo stesso già verificato in DEV**; non fare una nuova estrazione. Controlla che i parametri del publisher puntino al gruppo `rg-apim-lab-prod-sim` e al suo APIM, non a DEV. Dopo l’approvazione pubblica e richiama `GET /partner-catalog/v1/products/SKU-001`: il risultato atteso è lo stesso `200 OK` con lo stesso JSON. [Guida APIOps](https://learn.microsoft.com/en-us/azure/api-management/how-to-manage-apiops-cli)
 5. Quando hai finito, nel portale elimina **solo** `rg-apim-lab-prod-sim`, dopo aver verificato sottoscrizione, nome e contenuto del gruppo. Non eliminare `rg-apim-lab-dev`. Se vuoi rifare la prova subito, usa un nuovo nome di ambiente, per esempio `prod-sim-02`: il nome dell’istanza eliminata può restare riservato per 48 ore. [Soft-delete di APIM](https://learn.microsoft.com/en-us/azure/api-management/soft-delete)
 
 Lo stesso tier evita differenze di funzionalità tra i due ambienti, ma non replica da solo tutta la configurazione. Il template crea l’istanza; APIOps pubblica gli artefatti tracciati. Backend, identità, segreti e valori specifici dell’ambiente vanno riprodotti o configurati separatamente quando entrano nel lab.
+
+## 8. Prova il publish da un commit preciso
+
+Prima controlla che Azure CLI veda il gruppo di test. Il login di `azd` può funzionare anche quando quello di `az` usa il tenant sbagliato. Nel lab APIOps ha restituito `401 InvalidAuthenticationTokenTenant`; il dry-run è riuscito dopo l’accesso ad Azure CLI con il tenant della sottoscrizione.
+
+```bash
+az login --tenant '<tenant-della-sottoscrizione>' --use-device-code
+sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e prod-sim)
+az account set --subscription "$sub"
+az group show --subscription "$sub" -n rg-apim-lab-prod-sim --query name -o tsv
+```
+
+Scegli lo SHA da collaudare e usalo sia nella preview sia nel publish. `git archive` prende solo i file tracciati in quel commit, senza includere i file extra dell’estrazione locale.
+
+```bash
+(
+  set -euo pipefail
+  commit='<SHA-da-collaudare>'
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  git rev-parse --short "$commit"
+  git archive "$commit" apim-artifacts | tar -xf - -C "$tmp"
+
+  apim=$(azd env get-value APIM_NAME -e prod-sim)
+  sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e prod-sim)
+  apiops publish --dry-run \
+    --subscription-id "$sub" \
+    --resource-group rg-apim-lab-prod-sim \
+    --service-name "$apim" \
+    --source "$tmp/apim-artifacts"
+)
+```
+
+Se il piano contiene solo il catalogo, l’operazione e la policy prevista, senza cancellazioni, ripeti il comando **con lo stesso SHA**, togliendo solo `--dry-run`. Poi fai il test dal portale sull’istanza `prod-sim`. Il gate GitHub non è ancora stato collaudato: qui il passaggio è manuale.
+
+### Se il dry-run passa ma Azure rifiuta l’import
+
+Il dry-run ci ha mostrato le operazioni pianificate, ma il publish reale è fallito con `ValidationError`. Nell’export il tipo di `sku` era vuoto sia nell’OpenAPI sia nei metadati dell’operazione. La [PR #9](https://github.com/lluthus/azure-apim-enterprise-lab/pull/9) lo ha impostato a `string` in entrambi e ha rimosso l’URL del gateway DEV da `servers`: il mock non ha un backend. La specifica corretta passa la validazione OpenAPI. Abbiamo poi eseguito il dry-run e il publish di `b03a572` su `prod-sim`: APIOps ha riportato 3 creazioni/aggiornamenti, 1 patch, 0 cancellazioni e nessun errore. Abbiamo verificato anche la risposta del gateway dal portale: in **APIs → Partner Catalog → Get product → Test** abbiamo provato `sku=SKU-001`. L’operazione è riuscita; il risultato atteso era `200 OK` con il JSON del mock. Questo conclude la prova manuale di ricostruzione e publish, non quella di approvazione in GitHub.
+
+**Controlla lo SHA prima di riprovare.** `git pull` aggiorna i file del checkout, ma non cambia ciò che estrae `git archive <vecchio-SHA>`. Se ripeti il comando con il commit precedente, pubblichi ancora l’artefatto difettoso. Riparti dal dry-run con lo SHA corretto.
+
+## Prossimo esercizio: approvazione in GitHub Actions
+
+Per la prossima prova chiamiamo gli ambienti `dev` e `prod` sia in GitHub sia in azd. Qui `prod` è la produzione simulata del lab. `prod-sim` era il nome del collaudo manuale già fatto: non rinominare quell’istanza e non crearne una nuova solo per preparare il workflow.
+
+Il generatore APIOps ha rifiutato il trattino in `prod-sim`. Prova `apiops init --ci github-actions --environments dev,prod --non-interactive` in una cartella temporanea: nella radice del repo c’è già il filtro di estrazione, che non va sovrascritto con `--force`.
+
+Il template Bicep usa già il nome dell’ambiente per scegliere il gruppo. Quando sarà il momento del collaudo, `azd env new prod` creerà la configurazione locale; solo il provisioning creerà le risorse. Controlla prima con `azd provision --preview -e prod`. Il gate GitHub resta da configurare e testare.
