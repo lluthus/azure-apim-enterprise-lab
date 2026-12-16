@@ -286,6 +286,12 @@ Nel lab il repo è nel filesystem Ubuntu di WSL. `docker inspect` conferma che v
 
 La HOME del container non ha un mount per `~/.azure` (Azure CLI) o `~/.azd` (azd). Uno Stop/Start dello stesso container conserva quei file; un rebuild che sostituisce il container no. Dopo un rebuild, verifica separatamente l’accesso ad `az` e `azd`. Non serve montare tutta la HOME dell’host.
 
+### Ripartenza del DEV tra sessioni
+
+Per ridurre i costi rimuoviamo l’APIM Developer a fine sessione e lo ricreiamo quando serve. Il 16 dicembre abbiamo ricreato l’istanza DEV con `azd`. Prima di ogni ricreazione controlla il nome tra i servizi in soft-delete con `az apim deletedservice list` e usa `azd provision --preview -e dev` per verificare il target. L’anteprima non applica modifiche; `azd provision -e dev` crea risorse a pagamento.
+
+Il provisioning non ripubblica le API. Per ripartire, estrai solo `apim-artifacts/apis/partner-catalog` dal commit già collaudato `b03a572` e usa le istruzioni della sezione precedente, puntando al gruppo e al nome APIM dell’ambiente `dev`. Fai prima il dry-run, poi il publish e il test `SKU-001` con una subscription key valida del DEV. La conferma della nuova istanza non attesta ancora questo publish o lo smoke test.
+
 ## 9. Prepara GitHub Actions per APIOps
 
 Il publish manuale su `prod-sim` ha funzionato. Ora facciamo eseguire il publish a GitHub Actions. Per questa prova usiamo `dev` e `prod` sia in GitHub sia in azd. Qui `prod` significa produzione **simulata**. `prod-sim` resta il nome dell’esercizio precedente: non serve rinominare o creare risorse per preparare i workflow.
