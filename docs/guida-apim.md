@@ -420,4 +420,57 @@ Abbiamo creato la revisione 2 di Partner Catalog e ottenuto `200 OK` per `SKU-00
 
 In Entra abbiamo registrato `partner-catalog-api-dev` come app single tenant, salvato l’Application ID URI `api://<application-client-id>` e aggiunto lo scope delegato `Catalog.Read`. Il consenso del lab è impostato su **Admins and users**, soggetto alle regole del tenant. Questa è l’identità della risorsa per cui viene emesso il token, separata dall’identità OIDC del Publisher. [Esporre un’API in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-expose-web-apis)
 
-Prossimo passo, non ancora verificato: registrare un client di test con public client flows e il solo permesso delegato `Catalog.Read`, poi ottenere il token senza client secret. Durante i test JWT teniamo valida la subscription key APIM e non aggiungiamo rate limiting.
+### Ottieni un access token con MSAL e device code (da collaudare)
+
+Il client di test è `partner-catalog-client-dev`, una seconda app single tenant, senza redirect URI o client secret. In **Authentication** abilita **Allow public client flows** solo sul client. In **API permissions → Add a permission → My APIs → partner-catalog-api-dev**, aggiungi **Delegated permissions → Catalog.Read**. Qui chiediamo l’accesso per conto di un utente; non usiamo l’identità GitHub del Publisher. [Permessi delegati in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-access-web-apis)
+
+Dal Dev Container, usa il Directory (tenant) ID, il Client ID del **client di test** e lo scope esposto dall’**API**: `api://<application-client-id-dell-API>/Catalog.Read`. Il blocco effettua un login Entra, ma non cambia risorse Azure o policy APIM e non salva il token su disco.
+
+```bash
+(
+  # Ferma il blocco se un comando fallisce o manca una variabile.
+  set -euo pipefail
+
+  # Leggi gli identificatori senza scriverli nel repo.
+  read -r -p 'Directory (tenant) ID: ' TENANT_ID
+  read -r -p 'Client ID di partner-catalog-client-dev: ' CLIENT_ID
+  read -r -p 'Scope completo api://.../Catalog.Read: ' API_SCOPE
+  # Passa gli identificatori al processo Node.
+  export TENANT_ID CLIENT_ID API_SCOPE
+
+  # Lavora in una directory temporanea e puliscila all’uscita.
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  # Installa MSAL solo qui, senza toccare il repository.
+  npm install --no-audit --no-fund @azure/msal-node
+
+  # Esegui lo script direttamente; non serve creare un file JavaScript.
+  node <<'JS'
+const { PublicClientApplication } = require('@azure/msal-node');
+// Configura il client pubblico e l'autorità Entra del tenant del lab.
+const app = new PublicClientApplication({ auth: {
+  clientId: process.env.CLIENT_ID,
+  authority: 'https://login.microsoftonline.com/' + process.env.TENANT_ID
+}});
+
+(async () => {
+  // Chiedi lo scope delegato e mostra le istruzioni per il login.
+  const result = await app.acquireTokenByDeviceCode({
+    scopes: [process.env.API_SCOPE],
+    deviceCodeCallback: response => console.log(response.message)
+  });
+  // Decodifica il payload per ispezionare le claim: non verifica la firma.
+  const payload = JSON.parse(Buffer.from(result.accessToken.split('.')[1], 'base64url'));
+  // Mostra solo le claim utili, senza stampare il token.
+  console.log({ ver: payload.ver, aud: payload.aud, scp: payload.scp });
+})().catch(err => {
+  // In caso di errore mostra il codice e termina con esito non riuscito.
+  console.error(err.errorCode || err.name);
+  process.exitCode = 1;
+});
+JS
+)
+```
+
+Apri la pagina indicata da MSAL e inserisci il codice solo lì. Non incollare il codice né il token nella chat o nel repo. Il risultato atteso è `scp` contenente `Catalog.Read`; osserva `ver` e `aud` invece di indovinare il formato dell’audience. L’access token e la policy JWT non sono ancora collaudati. Quando testeremo APIM, terremo valida la subscription key e non aggiungeremo rate limiting. [Device code con MSAL Node](https://learn.microsoft.com/entra/msal/javascript/node/acquire-token-requests)
