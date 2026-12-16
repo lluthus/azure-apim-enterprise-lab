@@ -280,6 +280,12 @@ Il dry-run ci ha mostrato le operazioni pianificate, ma il publish reale è fall
 
 **Controlla lo SHA prima di riprovare.** `git pull` aggiorna i file del checkout, ma non cambia ciò che estrae `git archive <vecchio-SHA>`. Se ripeti il comando con il commit precedente, pubblichi ancora l’artefatto difettoso. Riparti dal dry-run con lo SHA corretto.
 
+### Cosa resta dopo un rebuild del Dev Container
+
+Nel lab il repo è nel filesystem Ubuntu di WSL. `docker inspect` conferma che viene montato come bind mount. Perciò il codice e la cartella locale `.azure/` del repo, con le impostazioni azd degli ambienti, sopravvivono al rebuild. Non committare quella cartella.
+
+La HOME del container non ha un mount per `~/.azure` (Azure CLI) o `~/.azd` (azd). Uno Stop/Start dello stesso container conserva quei file; un rebuild che sostituisce il container no. Dopo un rebuild, verifica separatamente l’accesso ad `az` e `azd`. Non serve montare tutta la HOME dell’host.
+
 ## 9. Prepara GitHub Actions per APIOps
 
 Il publish manuale su `prod-sim` ha funzionato. Ora facciamo eseguire il publish a GitHub Actions. Per questa prova usiamo `dev` e `prod` sia in GitHub sia in azd. Qui `prod` significa produzione **simulata**. `prod-sim` resta il nome dell’esercizio precedente: non serve rinominare o creare risorse per preparare i workflow.
