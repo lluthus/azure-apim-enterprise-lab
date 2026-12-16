@@ -413,3 +413,9 @@ Quando il DEV è appena ricreato, avvia una nuova run da **Actions → Run APIM 
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
 
 A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC in sola lettura è verificato; il publish completo DEV da GitHub è verificato; resta da collaudare il gate PROD.
+
+## 10. Primo collaudo JWT su una revisione DEV
+
+Abbiamo creato la revisione 2 di Partner Catalog e ottenuto `200 OK` per `SKU-001` dalla console del portale prima di aggiungere il JWT. La nuova revisione resta non corrente per non cambiare il comportamento dell’URL normale. Non corrente non significa privata: l’URL con `;rev=2` resta raggiungibile per chi supera i controlli di accesso. Controlla il selettore della revisione e l’URL della richiesta nel pannello Test. [Revisioni APIM](https://learn.microsoft.com/azure/api-management/api-management-revisions)
+
+Prossimo passo, non ancora verificato: registrare in Entra l’API del lab, separata dall’identità OIDC del Publisher. Durante i test JWT teniamo valida la subscription key APIM e non aggiungiamo rate limiting.
