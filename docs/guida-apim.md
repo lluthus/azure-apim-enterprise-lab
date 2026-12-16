@@ -400,7 +400,13 @@ Il push a `main` del commit `e2d1204` ha effettivamente attivato il Publisher. G
 
 Non approvare la run bloccata. Nel file generato, uno step riceve tutti i secret disponibili tramite `toJSON(secrets)` per sostituire i segnaposto. Non sappiamo se sia il motivo preciso del blocco, ma in questo lab non ci sono override attivi che richiedano quella sostituzione. Prima di riprovare, rivedi il workflow, passa esplicitamente solo i valori richiesti e usa una versione riproducibile di APIOps. [Buone pratiche di sicurezza GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use)
 
-La [PR #12](https://github.com/lluthus/azure-apim-enterprise-lab/pull/12) rimuove solo la sostituzione dei token dal Publisher, senza togliere il supporto agli override DEV/PROD. La modifica è da integrare e testare. Una futura esercitazione userà due URL backend diversi e un Named Value collegato a Key Vault: così separiamo configurazione per ambiente, segreti del backend e login OIDC.
+La [PR #12](https://github.com/lluthus/azure-apim-enterprise-lab/pull/12) rimuove solo la sostituzione dei token dal Publisher, senza togliere il supporto agli override DEV/PROD. La modifica è su `main`; il primo avvio manuale ha superato il login OIDC. Una futura esercitazione userà due URL backend diversi e un Named Value collegato a Key Vault: così separiamo configurazione per ambiente, segreti del backend e login OIDC.
+
+### Publisher verde, ma l’API non compare
+
+Il [run #2](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/49921501493/job/153861126924) è riuscito, ma il riepilogo aveva zero creazioni e aggiornamenti. La modalità incrementale ha elaborato `9a5aded`, che non cambiava gli artefatti APIM. Un esito verde non significa che siano state pubblicate API.
+
+Quando il DEV è appena ricreato, avvia una nuova run da **Actions → Run APIM Publisher → Run workflow** e scegli `main`, `dev` e `publish-all-artifacts-in-repo`. Non rilanciare il job incrementale precedente. Il workflow fa il dry-run e poi applica le modifiche a DEV. Verifica nel riepilogo che abbia elaborato Partner Catalog e prova `SKU-001` dal portale con una subscription key valida. Il publish completo e lo smoke test sono ancora da verificare.
 
 ### Cosa resta da verificare
 
