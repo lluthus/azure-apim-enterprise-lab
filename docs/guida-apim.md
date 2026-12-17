@@ -420,7 +420,7 @@ Abbiamo creato la revisione 2 di Partner Catalog e ottenuto `200 OK` per `SKU-00
 
 In Entra abbiamo registrato `partner-catalog-api-dev` come app single tenant, salvato l’Application ID URI `api://<application-client-id>` e aggiunto lo scope delegato `Catalog.Read`. Il consenso del lab è impostato su **Admins and users**, soggetto alle regole del tenant. Questa è l’identità della risorsa per cui viene emesso il token, separata dall’identità OIDC del Publisher. [Esporre un’API in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-expose-web-apis)
 
-### Ottieni un access token con MSAL e device code (da collaudare)
+### Ottieni un access token con MSAL e device code (verificato nel lab)
 
 Il client di test è `partner-catalog-client-dev`, una seconda app single tenant, senza redirect URI o client secret. In **Authentication** abilita **Allow public client flows** solo sul client. In **API permissions → Add a permission → My APIs → partner-catalog-api-dev**, aggiungi **Delegated permissions → Catalog.Read**. Qui chiediamo l’accesso per conto di un utente; non usiamo l’identità GitHub del Publisher. [Permessi delegati in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-access-web-apis)
 
@@ -480,3 +480,44 @@ Apri la pagina indicata da MSAL e inserisci il codice solo lì. Non incollare il
 Nell’editor XML **Design → Get product → Inbound processing**, inserisci `validate-azure-ad-token` dopo `<base />` e prima di `mock-response`. Usa il Directory (tenant) ID del lab per `tenant-id` e il valore esatto di `aud` osservato nel token per `<audiences><audience>…</audience></audiences>`. Il Client ID del client di test non è l’audience. Non imponiamo ancora lo scope nella policy: prima isoliamo la validazione del token e della sua destinazione. [Riferimento Microsoft](https://learn.microsoft.com/azure/api-management/validate-azure-ad-token-policy)
 
 **Save modifica Azure**: conferma dal selettore che stai modificando la revisione 2, poi salva senza usare **Make current**. Con una subscription key valida, il test senza header `Authorization` deve fallire con `401` per JWT mancante. Il controllo positivo con token corretto deve riportare il mock a `200 OK`. Entrambi da verificare.
+
+### Prova il gateway con e senza bearer (da collaudare su DEV)
+
+Se l’istanza è stata rimossa, il publish completo ripristina il mock, non la policy JWT del lab. Ricrea prima la revisione non corrente e applica lì la policy. Se DEV esiste ancora, controlla che la policy sia salvata sulla revisione giusta.
+
+Per usare il token senza copiarlo, fai le due chiamate nello stesso processo Node che lo ottiene. Nel blocco Bash precedente sostituisci la riga `node <<'JS'` con questo blocco. Esegui senza shell tracing (`set -x`).
+
+```bash
+# Leggi la subscription key DEV senza mostrarla a schermo.
+read -r -s -p 'Subscription key APIM (DEV): ' DEV_APIM_KEY
+printf '\n'
+# Passa la chiave sul descrittore 3, lasciando stdin allo script.
+node 3<<<"$DEV_APIM_KEY" <<'JS'
+```
+
+Nel JavaScript, dopo il `console.log` delle claim e prima di `})().catch`, inserisci il blocco seguente. Confronta il percorso con l’URL nel pannello Test della revisione. Aggiorna il numero dopo `;rev=` se necessario, ma mantieni l’host DEV e non copiare eventuali chiavi nella query string. [Accesso a una revisione APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-get-started-revise-api#access-an-api-revision)
+
+```js
+  // Usa l'URL del test sulla revisione non corrente del gateway DEV.
+  const url = 'https://apim-lluthus-lab-dev.azure-api.net/partner-catalog/v1;rev=2/products/SKU-001';
+  // Leggi la chiave dal descrittore 3, senza stamparla.
+  const key = require('node:fs').readFileSync(3, 'utf8').trim();
+  if (!key || !result.accessToken) throw new Error('Prerequisiti mancanti');
+  const headers = { 'Ocp-Apim-Subscription-Key': key };
+
+  // Stessa chiave e stesso URL: cambia solo il bearer.
+  for (const [label, requestHeaders, expected] of [
+    ['Senza bearer', headers, 401],
+    ['Con bearer', { ...headers, Authorization: 'Bearer ' + result.accessToken }, 200],
+  ]) {
+    // Non seguire redirect. Mostra solo lo stato HTTP, non il corpo o gli header.
+    const response = await fetch(url, {
+      headers: requestHeaders, redirect: 'error', signal: AbortSignal.timeout(10000),
+    });
+    console.log(label + ': HTTP ' + response.status + ' (atteso ' + expected + ')');
+    await response.body?.cancel();
+    if (response.status !== expected) process.exitCode = 1;
+  }
+```
+
+Le due GET non modificano la configurazione Azure. **Atteso: 401 senza bearer, 200 con bearer.** Se entrambe danno 401, verifica la chiave e la revisione: non hai ancora isolato la causa. Se entrambe danno 200, verifica l’URL e che il validatore venga prima del mock. Non incollare token o chiavi nei log, nella chat o nel repo.
