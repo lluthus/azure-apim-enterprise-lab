@@ -4,6 +4,28 @@ Partiamo da un’API vuota e le facciamo restituire un prodotto di esempio, senz
 
 **Verificato nel lab:** Echo API risponde, il mock restituisce il JSON previsto e APIOps estrae sia la specifica sia la policy. Il template Bicep compila e le anteprime per DEV e `dev-rebuild` sono riuscite. Non abbiamo applicato il provisioning.
 
+
+## Mappa del corso e dei PoC
+
+Il programma della [Azure API Management Masterclass di Nitish Shete](https://www.udemy.com/course/azure-api-management-masterclass/) è l’indice del lab personale. Copriamo tutte le sezioni: un micro-PoC per ogni concetto pratico, un breve ripasso per le lezioni teoriche. Non serve creare risorse per intro, quiz o chiusura. Segniamo qui le prove riuscite e teniamo nella Learning Roadmap il focus della prossima sessione. Il numero di sezione si riferisce al corso, non ai capitoli di questa guida.
+
+| Sezione Udemy | Copertura nel lab |
+| --- | --- |
+| 1. Azure e costi | Parziale: sottoscrizione, resource group, regione e scelta del tier. |
+| 2. Fondamenti API (opzionale) | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
+| 3. Primi passi in APIM | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
+| 4. Backend, policy, debug, cache ed export | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
+| 5. Sicurezza e Developer Portal | In corso: JWT verificato su DEV rev 2. Prossimo: autorizzazione con `Catalog.Read`. Rate limiting e Developer Portal restano separati. |
+| 6. Bilanciamento, circuit breaker e credenziali | Da fare. |
+| 7. Networking | Da fare. |
+| 8. APIOps | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
+| 9. Resilienza, ripristino e dominio | Da fare. |
+| 10. Gateway self-hosted su Kubernetes | Da fare. |
+| 11. Log e monitoraggio | Da fare. |
+| 12. MCP, API per LLM, AI Gateway e API Center | Da fare. |
+| 13. Chiusura del corso | Riepilogo, senza PoC. |
+| 14. Appendice | Da rivedere; aggiungere mini-verifiche per gli argomenti tecnici pertinenti. |
+
 ## 1. Crea l’istanza e verifica che risponda
 
 Usa una sottoscrizione Azure di test e un resource group dedicato. Nel portale cerca **API Management services → Create**. Nella scheda **Basics**:
