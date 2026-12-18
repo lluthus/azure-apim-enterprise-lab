@@ -7,24 +7,24 @@ Partiamo da un’API vuota e le facciamo restituire un prodotto di esempio, senz
 
 ## Mappa del corso e dei PoC
 
-Il programma della [Azure API Management Masterclass di Nitish Shete](https://www.udemy.com/course/azure-api-management-masterclass/) è l’indice del lab personale. Copriamo tutte le sezioni: un micro-PoC per ogni concetto pratico, un breve ripasso per le lezioni teoriche. Non serve creare risorse per intro, quiz o chiusura. Segniamo qui le prove riuscite e teniamo nella Learning Roadmap il focus della prossima sessione. Il numero di sezione si riferisce al corso, non ai capitoli di questa guida.
+Il programma della [Azure API Management Masterclass di Nitish Shete](https://www.udemy.com/course/azure-api-management-masterclass/) è l’indice del lab personale. Copriamo tutte le sezioni: un micro-PoC per ogni concetto pratico, un breve ripasso per le lezioni teoriche. Non serve creare risorse per intro, quiz o chiusura. Segniamo qui le prove riuscite e teniamo nella Learning Roadmap il focus della prossima sessione. I numeri si riferiscono all’indice del corso, non ai capitoli di questa guida; i quiz non sono inclusi nelle fasce delle lezioni.
 
-| Sezione Udemy | Copertura nel lab |
-| --- | --- |
-| 1. Azure e costi | Parziale: sottoscrizione, resource group, regione e scelta del tier. |
-| 2. Fondamenti API (opzionale) | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
-| 3. Primi passi in APIM | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
-| 4. Backend, policy, debug, cache ed export | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
-| 5. Sicurezza e Developer Portal | In corso: JWT verificato su DEV rev 2. Prossimo: autorizzazione con `Catalog.Read`. Rate limiting e Developer Portal restano separati. |
-| 6. Bilanciamento, circuit breaker e credenziali | Da fare. |
-| 7. Networking | Da fare. |
-| 8. APIOps | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
-| 9. Resilienza, ripristino e dominio | Da fare. |
-| 10. Gateway self-hosted su Kubernetes | Da fare. |
-| 11. Log e monitoraggio | Da fare. |
-| 12. MCP, API per LLM, AI Gateway e API Center | Da fare. |
-| 13. Chiusura del corso | Riepilogo, senza PoC. |
-| 14. Appendice | Da rivedere; aggiungere mini-verifiche per gli argomenti tecnici pertinenti. |
+| Sezione Udemy | Lezioni numerate | Copertura nel lab |
+| --- | --- | --- |
+| 1. Azure e costi | 1–8 | Parziale: sottoscrizione, resource group, regione e scelta del tier. |
+| 2. Fondamenti API (opzionale) | 9–21 | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
+| 3. Primi passi in APIM | 22–36 | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
+| 4. Backend, policy, debug, cache ed export | 37–53 | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
+| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT verificato su DEV rev 2 (lezione 57). Prossimo: autorizzazione con `Catalog.Read`. Rate limiting e Developer Portal restano separati. |
+| 6. Bilanciamento, circuit breaker e credenziali | 72–77 | Da fare. |
+| 7. Networking | 78–86 | Da fare. |
+| 8. APIOps | 87–98 | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
+| 9. Resilienza, ripristino e dominio | 99–112 | Da fare. |
+| 10. Gateway self-hosted su Kubernetes | 113–119 | Da fare. |
+| 11. Log e monitoraggio | 120–126 | Da fare. |
+| 12. MCP, API per LLM, AI Gateway e API Center | 127–142 | Da fare. |
+| 13. Chiusura del corso | 143–144 | Riepilogo, senza PoC. |
+| 14. Appendice | 145–151 | Da rivedere: gestione errori (148), frammenti di policy (149), retry e payload (150). |
 
 ## 1. Crea l’istanza e verifica che risponda
 
