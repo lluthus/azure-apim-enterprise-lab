@@ -475,11 +475,11 @@ JS
 
 Apri la pagina indicata da MSAL e inserisci il codice solo lì. Non incollare il codice né il token nella chat o nel repo. Il risultato atteso è `scp` contenente `Catalog.Read`; osserva `ver` e `aud` invece di indovinare il formato dell’audience. Nel lab il device code flow ha rilasciato il token. Il controllo della policy nel gateway non è ancora collaudato. Quando testeremo APIM, terremo valida la subscription key e non aggiungeremo rate limiting. [Device code con MSAL Node](https://learn.microsoft.com/entra/msal/javascript/node/acquire-token-requests)
 
-### Applica il controllo JWT sulla rev 2 (da collaudare)
+### Applica il controllo JWT sulla rev 2
 
 Nell’editor XML **Design → Get product → Inbound processing**, inserisci `validate-azure-ad-token` dopo `<base />` e prima di `mock-response`. Usa il Directory (tenant) ID del lab per `tenant-id` e il valore esatto di `aud` osservato nel token per `<audiences><audience>…</audience></audiences>`. Il Client ID del client di test non è l’audience. Non imponiamo ancora lo scope nella policy: prima isoliamo la validazione del token e della sua destinazione. [Riferimento Microsoft](https://learn.microsoft.com/azure/api-management/validate-azure-ad-token-policy)
 
-**Save modifica Azure**: conferma dal selettore che stai modificando la revisione 2, poi salva senza usare **Make current**. Con una subscription key valida, il test senza header `Authorization` deve fallire con `401` per JWT mancante. Il controllo positivo con token corretto deve riportare il mock a `200 OK`. Entrambi da verificare.
+**Save modifica Azure**: conferma dal selettore che stai modificando la revisione 2, poi salva senza usare **Make current**. Con una subscription key valida, il test senza header `Authorization` deve fallire con `401` per JWT mancante. Il 18 dicembre il test dal portale sulla rev 2 senza bearer ha restituito `401` con `Azure AD JWT not present`: la richiesta ha raggiunto il controllo JWT. Il test positivo con un token valido deve ancora confermare il ritorno del mock a `200 OK`.
 
 ### Prova il gateway con e senza bearer (da collaudare su DEV)
 
