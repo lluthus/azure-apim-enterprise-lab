@@ -650,6 +650,68 @@ Dalla root del repo in Bash, estrai in una cartella temporanea. **Questo passagg
 
 **Verificato il 19 dicembre:** 26 risorse, zero errori. Il controllo ha trovato `Catalog.Read` in `apis/partner-catalog;rev=2/operations/get-product/policy.xml`. L’estrazione ha incluso anche la revisione corrente, gruppi, prodotti, subscription APIM e policy globale. Non usare questo output grezzo nella PR pubblica: prima restringi il filtro e riesegui il controllo locale. Se `Catalog.Read` non compare, non significa che la policy sia sparita da APIM: significa che non è negli artefatti di questa estrazione. Non lanciare il Publisher per scoprirlo e non promuovere la revisione per farla comparire.
 
+### Seconda prova: restringi il filtro senza toccare il repo
+
+Per la prima ispezione basta una cartella temporanea: i file grezzi restano fuori dal checkout. Una [worktree Git](https://git-scm.com/docs/git-worktree) serve invece se vuoi preparare una modifica su un branch, fare diff e commit senza interrompere il lavoro nel checkout principale. Qui stiamo solo ispezionando l’output, quindi usiamo di nuovo una cartella temporanea.
+
+Questo blocco prova la chiave nuova **apis**, esclude esplicitamente gli altri tipi a livello di filtro e lascia abilitata la risoluzione delle dipendenze. Non cambia Azure, non sovrascrive il filtro del repo e non manda nulla a GitHub.
+
+```bash
+(
+  # Ferma il blocco se un comando fallisce.
+  set -euo pipefail
+
+  # Crea la cartella di prova e scrive un filtro solo per questa esecuzione.
+  tmp=$(mktemp -d)
+  cat > "$tmp/filter.yaml" <<'YAML'
+apis:
+  - partner-catalog
+backends: []
+products: []
+namedValues: []
+loggers: []
+diagnostics: []
+tags: []
+policyFragments: []
+gateways: []
+versionSets: []
+groups: []
+subscriptions: []
+schemas: []
+policies: []
+policyRestrictions: []
+documentations: []
+workspaces: []
+YAML
+
+  # Legge la sottoscrizione DEV e salva i messaggi di azd a parte.
+  sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e dev 2>"$tmp/azd.log")
+
+  # Salva il log completo; se l’estrazione fallisce, mostra le ultime dieci righe.
+  if ! apiops extract \
+    --subscription-id "$sub" \
+    --resource-group rg-apim-lab-dev \
+    --service-name apim-lluthus-lab-dev \
+    --filter "$tmp/filter.yaml" \
+    --output "$tmp/artifacts" >"$tmp/extract.log" 2>&1; then
+    tail -n 10 "$tmp/extract.log"
+    exit 1
+  fi
+
+  # Mostra il riepilogo, i tipi estratti e i percorsi delle policy, non il loro contenuto.
+  grep -E 'Extraction complete:|^Total:' "$tmp/extract.log" || true
+  cd "$tmp/artifacts"
+  printf '\nCartelle estratte:\n'
+  find . -mindepth 1 -maxdepth 1 -type d | sort
+  printf '\nPolicy con Catalog.Read:\n'
+  grep -rl --include='*.xml' 'Catalog.Read' . ||
+    echo 'Nessuna policy estratta contiene Catalog.Read.'
+  printf '\nLog e artefatti in: %s\n' "$tmp"
+)
+```
+
+**Esito atteso, non ancora verificato:** zero errori, la policy sotto **apis/partner-catalog;rev=2/operations/get-product/policy.xml** e nessuna cartella **subscriptions**. Se compare un altro tipo, prima di procedere controlla se è una dipendenza del catalogo. Non copiare il filtro nel repo finché non hai controllato il risultato.
+
 ### Poi passa a GitHub Actions
 
 Solo dopo aver ripetuto e ispezionato l’estrazione con un filtro adatto a un repo pubblico, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
