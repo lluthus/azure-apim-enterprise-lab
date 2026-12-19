@@ -456,7 +456,7 @@ Dal Dev Container, usa il Directory (tenant) ID, il Client ID del **client di te
   # Leggi gli identificatori senza scriverli nel repo.
   read -r -p 'Directory (tenant) ID: ' TENANT_ID
   read -r -p 'Client ID di partner-catalog-client-dev: ' CLIENT_ID
-  read -r -p 'Scope completo api://.../Catalog.Read: ' API_SCOPE
+  read -r -p 'Scope completo dell’API (es. api://.../Catalog.Read): ' API_SCOPE
   # Passa gli identificatori al processo Node.
   export TENANT_ID CLIENT_ID API_SCOPE
 
@@ -576,4 +576,22 @@ JS
 )
 ```
 
-Per interpretare un `401`, distingui `missing subscription key`, `Azure AD JWT not present` e `Invalid Azure AD JWT`. Nell’ultimo caso confronta prima l’audience e il tenant con quelli del token; il messaggio da solo non identifica la causa. Il test dimostra che la policy della rev 2 accetta un token valido per l’API: non abbiamo ancora imposto lo scope `Catalog.Read` né applicato il rate limiting. La policy del lab resta sulla revisione DEV, non negli artefatti di pubblicazione.
+Per interpretare un `401`, distingui `missing subscription key`, `Azure AD JWT not present` e `Invalid Azure AD JWT`. Nell’ultimo caso confronta prima l’audience e il tenant con quelli del token; il messaggio da solo non identifica la causa. Il test dimostra che la policy della rev 2 accetta un token valido per l’API: il rate limiting non è ancora applicato. Per la verifica dello scope, vedi il passo qui sotto. La policy del lab resta sulla revisione DEV, non negli artefatti di pubblicazione.
+
+
+### Richiedi lo scope delegato `Catalog.Read`
+
+Nell’inbound di **Get product** sulla revisione DEV 2, aggiungi questo blocco dentro `validate-azure-ad-token`, subito dopo `</audiences>`. **Save modifica Azure**: non promuovere la revisione.
+
+```xml
+<required-claims>
+    <claim name="scp" match="all" separator=" ">
+        <value>Catalog.Read</value>
+    </claim>
+</required-claims>
+```
+
+Lo spazio come separatore permette di controllare `Catalog.Read` anche quando il token contiene più scope. [Riferimento Microsoft Learn](https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy)
+
+- **Verificato il 19 dicembre:** lo script Bash ha restituito **HTTP 200** con un token che contiene `Catalog.Read` e una subscription key valida.
+- **Da verificare:** usa la stessa URL e la stessa chiave, ma un token Entra valido per la stessa API che contenga soltanto uno scope di prova, ad esempio `Catalog.Probe`. Controlla in locale che `scp` non includa `Catalog.Read`, senza stampare o condividere il token. Il risultato atteso è **HTTP 401** con la configurazione predefinita della policy. Un test senza bearer non dimostra il controllo dello scope.
