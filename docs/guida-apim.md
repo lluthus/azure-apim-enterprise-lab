@@ -573,9 +573,22 @@ const app = new PublicClientApplication({ auth: {
       }
     }
   );
-  // Mostra lo stato senza stampare credenziali o corpo della risposta.
+  // Mostra lo stato e, per un 401, solo un motivo riconosciuto.
   console.log('APIM rev 2 con bearer: HTTP ' + response.status);
-  await response.body?.cancel();
+  if (response.status === 401) {
+    const body = await response.json().catch(() => null);
+    const message = String(body?.message ?? '');
+    const reasons = [
+      [/missing subscription key/i, 'Subscription key APIM mancante'],
+      [/invalid subscription key/i, 'Subscription key APIM non valida'],
+      [/JWT not present/i, 'Bearer JWT mancante'],
+      [/invalid Azure AD JWT/i, 'Invalid Azure AD JWT']
+    ];
+    const known = reasons.find(([pattern]) => pattern.test(message));
+    console.log('Motivo:', known?.[1] ?? 'Non riconosciuto');
+  } else {
+    await response.body?.cancel();
+  }
 })().catch(err => {
   // Mostra il dettaglio utile di un errore, senza stampare il token o la chiave.
   console.error('Dettaglio:', err.cause?.code ?? err.cause?.message ?? err.errorCode ?? err.message);
