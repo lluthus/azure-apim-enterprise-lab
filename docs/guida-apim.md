@@ -613,3 +613,50 @@ Rilancia [lo stesso blocco Bash](#prova-il-gateway-con-e-senza-bearer) con l’A
 | Bearer con il solo `Catalog.Probe`, da Bash (19 dicembre) | `401` |
 
 La prima prova isola la presenza del token; le altre due confrontano il permesso richiesto con uno scope che non lo concede. Il rate limiting è un esercizio separato.
+
+## 11. Porta in Git una modifica provata su APIM
+
+Abbiamo provato la policy JWT direttamente sulla revisione 2 di DEV. Azure contiene già la modifica, Git non ancora. Con APIOps ci sono due ingressi nello stesso processo: se parti dal codice, apri tu la PR; se parti dal portale Azure, l’Extractor salva la configurazione in artefatti e il workflow propone una PR. Dopo **review → merge**, il Publisher applica gli artefatti approvati al target. [Flusso APIOps di Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops)
+
+### Prima verifica in locale
+
+`configuration.extractor.yaml` contiene `apiNames: [partner-catalog]`: limita le API selezionate, non è un’estrazione completa dell’istanza. La CLI può includere anche le dipendenze referenziate. `configuration.dev.yaml` è il file di override del **Publisher**: può restare vuoto se non servono override per DEV, e non cambia ciò che viene estratto. [Filtro e override in APIOps CLI](https://github.com/Azure/apiops-cli/blob/main/docs/getting-started.md#3-filter-extraction-to-specific-apis)
+
+Dalla root del repo in Bash, estrai in una cartella temporanea. **Questo passaggio non cambia Azure né i file del repo.**
+
+```bash
+(
+  # Interrompi il blocco se un comando fallisce.
+  set -euo pipefail
+
+  # Crea la cartella temporanea e leggi la sottoscrizione DEV.
+  tmp=$(mktemp -d)
+  sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e dev)
+
+  # Estrai da DEV con il filtro del repo, senza pubblicare.
+  apiops extract \
+    --subscription-id "$sub" \
+    --resource-group rg-apim-lab-dev \
+    --service-name apim-lluthus-lab-dev \
+    --filter configuration.extractor.yaml \
+    --output "$tmp"
+
+  # Mostra i percorsi, non il contenuto delle policy.
+  grep -rl --include='*.xml' 'Catalog.Read' "$tmp" ||
+    echo 'Nessuna policy estratta contiene Catalog.Read.'
+  printf 'Artefatti estratti in: %s\n' "$tmp"
+)
+```
+
+**Da verificare:** il risultato deve includere la policy di **Get product** della **rev 2**, non una modifica alla revisione corrente. Se `Catalog.Read` non compare, non significa che la policy sia sparita da APIM: significa che non è negli artefatti di questa estrazione. Non lanciare il Publisher per scoprirlo e non promuovere la revisione per farla comparire.
+
+### Poi passa a GitHub Actions
+
+Solo se l’estrazione è adatta a un repo pubblico, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
+
+Nel workflow attuale il Publisher ha come target predefinito `dev` su push a `main`. Il filtro degli artefatti è scritto `./apim-artifacts/**`: allinealo a `apim-artifacts/**` e verifica il trigger prima di affidarti al publish automatico. Il dry-run del Publisher non sostituisce la review prima del merge. [Filtri dei percorsi in GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
+
+### Review della PR e approvazione PROD non sono la stessa cosa
+
+- **Review prima del merge:** un `CODEOWNER` può essere obbligatorio tramite branch protection. Sul repo pubblico non serve GitHub Pro. Una revisione fatta da chi ha scritto le modifiche non è equivalente a una review indipendente. [GitHub: CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- **Approvazione prima del deploy:** il job deve usare l’environment `prod` con **Required reviewers** configurato. Avviare il workflow a mano non impone quel gate. GitHub Free lo supporta sui repo pubblici; GitHub Pro non lo aggiunge a un repo privato. Il gate PROD del lab non è ancora collaudato. [GitHub: deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
