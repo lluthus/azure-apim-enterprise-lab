@@ -710,11 +710,11 @@ YAML
 )
 ```
 
-**Esito atteso, non ancora verificato:** zero errori, la policy sotto **apis/partner-catalog;rev=2/operations/get-product/policy.xml** e nessuna cartella **subscriptions**. Se compare un altro tipo, prima di procedere controlla se è una dipendenza del catalogo. Non copiare il filtro nel repo finché non hai controllato il risultato.
+**Verificato il 19 dicembre:** l’unica cartella estratta è `apis`; la policy con `Catalog.Read` è in `apis/partner-catalog;rev=2/operations/get-product/policy.xml`. Non è stata estratta la cartella `subscriptions`. Il primo tentativo del filtro ristretto era fallito con `ChainedTokenCredential authentication failed`, prima di poter validare il filtro: in quel caso controlla il login locale di `az` nel Dev Container con `az account get-access-token --subscription "$sub" --output none`, usando per `sub` lo stesso valore DEV del blocco. Non modificare IAM o le credenziali GitHub per diagnosticare un errore del login locale.
 
 ### Poi passa a GitHub Actions
 
-Solo dopo aver ripetuto e ispezionato l’estrazione con un filtro adatto a un repo pubblico, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
+Prima di avviare Actions, ispeziona il contenuto locale e porta il filtro verificato in `configuration.extractor.yaml`: GitHub non legge il file temporaneo. Il filtro del Publisher `configuration.*.yaml` intercetta anche il file dell’Extractor; limita il trigger DEV agli artefatti e all’override DEV prima di mergiare una PR che cambia il filtro. Poi in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
 
 Nel workflow attuale il Publisher ha come target predefinito `dev` su push a `main`. Il filtro degli artefatti è scritto `./apim-artifacts/**`: allinealo a `apim-artifacts/**` e verifica il trigger prima di affidarti al publish automatico. Il dry-run del Publisher non sostituisce la review prima del merge. [Filtri dei percorsi in GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
