@@ -595,3 +595,5 @@ Lo spazio come separatore permette di controllare `Catalog.Read` anche quando il
 
 - **Verificato il 19 dicembre:** lo script Bash ha restituito **HTTP 200** con un token che contiene `Catalog.Read` e una subscription key valida.
 - **Da verificare:** usa la stessa URL e la stessa chiave, ma un token Entra valido per la stessa API che contenga soltanto uno scope di prova, ad esempio `Catalog.Probe`. Controlla in locale che `scp` non includa `Catalog.Read`, senza stampare o condividere il token. Il risultato atteso è **HTTP 401** con la configurazione predefinita della policy. Un test senza bearer non dimostra il controllo dello scope.
+
+**Primo tentativo del test negativo:** chiedendo solo `Catalog.Probe` con il client già autorizzato a `Catalog.Read`, Entra ha emesso un token con entrambi gli scope. Non è un test valido del rifiuto. Usa un client pubblico di prova separato con il solo permesso delegato `Catalog.Probe`, lasciando intatto il client del test positivo. [Comportamento degli scope già concessi in Entra](https://learn.microsoft.com/en-us/entra/architecture/authorize-applications-resources-workloads)
