@@ -620,7 +620,7 @@ Abbiamo provato la policy JWT direttamente sulla revisione 2 di DEV. Azure conti
 
 ### Prima verifica in locale
 
-`configuration.extractor.yaml` contiene `apiNames: [partner-catalog]`: limita le API selezionate, non è un’estrazione completa dell’istanza. La CLI può includere anche le dipendenze referenziate. `configuration.dev.yaml` è il file di override del **Publisher**: può restare vuoto se non servono override per DEV, e non cambia ciò che viene estratto. [Filtro e override in APIOps CLI](https://github.com/Azure/apiops-cli/blob/main/docs/getting-started.md#3-filter-extraction-to-specific-apis)
+Nel test, `configuration.extractor.yaml` conteneva `apiNames: [partner-catalog]`: limitava **solo** le API selezionate. Gli altri tipi omessi erano inclusi per default; la CLI può aggiungere anche dipendenze referenziate. La CLI ha accettato `apiNames` ma lo ha segnalato come deprecato: per un nuovo filtro usa `apis`. Una chiave con `[]` esclude esplicitamente quel tipo; verifica comunque l’output prima di caricarlo in GitHub. [Riferimento del filtro](https://github.com/Azure/apiops-cli/blob/main/docs/commands/extract.md#filter-configuration) `configuration.dev.yaml` è il file di override del **Publisher**: può restare vuoto se non servono override per DEV, e non cambia ciò che viene estratto. [Filtro e override in APIOps CLI](https://github.com/Azure/apiops-cli/blob/main/docs/getting-started.md#3-filter-extraction-to-specific-apis)
 
 Dalla root del repo in Bash, estrai in una cartella temporanea. **Questo passaggio non cambia Azure né i file del repo.**
 
@@ -648,11 +648,11 @@ Dalla root del repo in Bash, estrai in una cartella temporanea. **Questo passagg
 )
 ```
 
-**Da verificare:** il risultato deve includere la policy di **Get product** della **rev 2**, non una modifica alla revisione corrente. Se `Catalog.Read` non compare, non significa che la policy sia sparita da APIM: significa che non è negli artefatti di questa estrazione. Non lanciare il Publisher per scoprirlo e non promuovere la revisione per farla comparire.
+**Verificato il 19 dicembre:** 26 risorse, zero errori. Il controllo ha trovato `Catalog.Read` in `apis/partner-catalog;rev=2/operations/get-product/policy.xml`. L’estrazione ha incluso anche la revisione corrente, gruppi, prodotti, subscription APIM e policy globale. Non usare questo output grezzo nella PR pubblica: prima restringi il filtro e riesegui il controllo locale. Se `Catalog.Read` non compare, non significa che la policy sia sparita da APIM: significa che non è negli artefatti di questa estrazione. Non lanciare il Publisher per scoprirlo e non promuovere la revisione per farla comparire.
 
 ### Poi passa a GitHub Actions
 
-Solo se l’estrazione è adatta a un repo pubblico, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
+Solo dopo aver ripetuto e ispezionato l’estrazione con un filtro adatto a un repo pubblico, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
 
 Nel workflow attuale il Publisher ha come target predefinito `dev` su push a `main`. Il filtro degli artefatti è scritto `./apim-artifacts/**`: allinealo a `apim-artifacts/**` e verifica il trigger prima di affidarti al publish automatico. Il dry-run del Publisher non sostituisce la review prima del merge. [Filtri dei percorsi in GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
