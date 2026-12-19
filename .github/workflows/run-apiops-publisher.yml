@@ -5,8 +5,8 @@ on:
     branches:
       - main
     paths:
-      - './apim-artifacts/**'
-      - 'configuration.*.yaml'
+      - 'apim-artifacts/**'
+      - 'configuration.dev.yaml'
   workflow_dispatch:
     inputs:
       COMMIT_ID_CHOICE:
