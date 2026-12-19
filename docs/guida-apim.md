@@ -729,9 +729,31 @@ YAML
 
 Per preparare la PR di configurazione senza cambiare il checkout di `main`, abbiamo usato un secondo checkout Git da Ubuntu/WSL, sotto `../azure-apim-enterprise-lab.worktrees/`, seguendo il [layout predefinito di Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference). Dentro la worktree abbiamo modificato solo i due YAML, controllato `git diff --check` e `git diff --stat`, poi fatto push del branch e aperto la PR verso `main`.
 
+
+### Tieni tenant e audience fuori dal repo pubblico
+
+L’export iniziale della policy conteneva il tenant Entra e l’audience reali. Non sono segreti, ma abbiamo scelto di tenerli fuori da Git. In **APIM DEV → Named values**, crea due valori di tipo **Plain**, usando lo stesso nome anche come **Display name**:
+
+- `partner-catalog-tenant-id`: il **Directory (tenant) ID**.
+- `partner-catalog-audience`: l’**Application ID URI** dell’API Partner Catalog, `api://…`, senza il suffisso dello scope. È la stessa audience per `Catalog.Read` e `Catalog.Probe`.
+
+Su **Get product** della revisione DEV 2, usa `tenant-id="{{partner-catalog-tenant-id}}"` e `<audience>{{partner-catalog-audience}}</audience>` nella policy JWT. Non cambiare lo scope richiesto né il mock. **Save modifica DEV**; non usare **Make current**. Il client Bash continua a chiedere il token a Entra con gli stessi parametri; solo APIM legge i Named Values durante la validazione. [Named Values in Microsoft Learn](https://learn.microsoft.com/en-us/azure/api-management/api-management-howto-properties)
+
+Ripeti il test con `Catalog.Read`: nel lab il risultato finale è stato `200`. Durante la diagnosi, un `401` senza credenziali via `curl` ha confermato solo che il gateway rispondeva, non che la policy fosse corretta. Un successivo `401 Invalid Azure AD JWT` è stato seguito da un `200` nel test ripetuto; non abbiamo isolato la causa esatta.
+
+Per rifare l’estrazione finale dal Dev Container, usa il blocco della seconda prova con il filtro di `main`, aggiungendo `--no-transitive` ad `apiops extract`. Il filtro esclude i tipi non necessari; questa opzione evita che la CLI aggiunga i Named Values come dipendenze della policy. Il controllo è in sola lettura su Azure. [Riferimento dell’Extractor](https://github.com/Azure/apiops-cli/blob/main/docs/commands/extract.md)
+
+Prima di pubblicare, controlla in locale:
+
+1. Il file `apis/partner-catalog;rev=2/operations/get-product/policy.xml` contiene entrambi i riferimenti `{{…}}`.
+2. Non c’è una cartella `namedValues` tra gli artefatti.
+3. Nessun file contiene il tenant ID o l’ID dell’API (cercalo anche senza `api://`). Fai la ricerca solo in locale e mostra al massimo i nomi dei file, non i valori.
+
+**Verificato il 19 dicembre:** entrambi i riferimenti sono presenti; negli artefatti non sono stati trovati gli ID reali e non è stata estratta la cartella `namedValues`. Prima di pubblicare la policy in un altro ambiente, crea lì i Named Values con gli stessi nomi e i valori di quell’ambiente: l’export non li porta con sé.
+
 ### Poi passa a GitHub Actions
 
-Il filtro verificato è già su `main` in `configuration.extractor.yaml` ([PR #14](https://github.com/lluthus/azure-apim-enterprise-lab/pull/14)). GitHub non legge il file temporaneo. Dopo aver ispezionato i file locali, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
+Il filtro verificato è già su `main` in `configuration.extractor.yaml` ([PR #14](https://github.com/lluthus/azure-apim-enterprise-lab/pull/14)). GitHub non legge il file temporaneo. **Non avviare ancora il workflow:** il ramo con filtro dell’Extractor su GitHub deve usare `--no-transitive`, come nell’estrazione locale verificata, prima di caricare artefatti o aprire una PR. Dopo aver allineato il workflow e ispezionato i file locali, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
 
 Il Publisher ha come target predefinito `dev` su push a `main` e ascolta solo `apim-artifacts/**` e `configuration.dev.yaml`. La PR #14 ha corretto il percorso degli artefatti e separato i cambi al filtro di estrazione dal trigger di deploy. La PR non contiene artefatti ed è separata dalla futura PR della policy JWT. Il trigger positivo va ancora collaudato con la PR dell’Extractor. Il dry-run del Publisher non sostituisce la review prima del merge. [Filtri dei percorsi in GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
 
