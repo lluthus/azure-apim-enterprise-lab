@@ -4,6 +4,28 @@ Partiamo da un’API vuota e le facciamo restituire un prodotto di esempio, senz
 
 **Verificato nel lab:** Echo API risponde, il mock restituisce il JSON previsto e APIOps estrae sia la specifica sia la policy. Il template Bicep compila e le anteprime per DEV e `dev-rebuild` sono riuscite. Non abbiamo applicato il provisioning.
 
+
+## Mappa del corso e dei PoC
+
+Il programma della [Azure API Management Masterclass di Nitish Shete](https://www.udemy.com/course/azure-api-management-masterclass/) è l’indice del lab personale. Copriamo tutte le sezioni: un micro-PoC per ogni concetto pratico, un breve ripasso per le lezioni teoriche. Non serve creare risorse per intro, quiz o chiusura. Segniamo qui le prove riuscite e teniamo nella Learning Roadmap il focus della prossima sessione. I numeri si riferiscono all’indice del corso, non ai capitoli di questa guida; i quiz non sono inclusi nelle fasce delle lezioni.
+
+| Sezione Udemy | Lezioni numerate | Copertura nel lab |
+| --- | --- | --- |
+| 1. Azure e costi | 1–8 | Parziale: sottoscrizione, resource group, regione e scelta del tier. |
+| 2. Fondamenti API (opzionale) | 9–21 | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
+| 3. Primi passi in APIM | 22–36 | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
+| 4. Backend, policy, debug, cache ed export | 37–53 | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
+| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT e autorizzazione con `Catalog.Read` verificati su DEV rev 2 (lezione 57). Rate limiting e Developer Portal restano separati. |
+| 6. Bilanciamento, circuit breaker e credenziali | 72–77 | Da fare. |
+| 7. Networking | 78–86 | Da fare. |
+| 8. APIOps | 87–98 | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
+| 9. Resilienza, ripristino e dominio | 99–112 | Da fare. |
+| 10. Gateway self-hosted su Kubernetes | 113–119 | Da fare. |
+| 11. Log e monitoraggio | 120–126 | Da fare. |
+| 12. MCP, API per LLM, AI Gateway e API Center | 127–142 | Da fare. |
+| 13. Chiusura del corso | 143–144 | Riepilogo, senza PoC. |
+| 14. Appendice | 145–151 | Da rivedere: gestione errori (148), frammenti di policy (149), retry e payload (150). |
+
 ## 1. Crea l’istanza e verifica che risponda
 
 Usa una sottoscrizione Azure di test e un resource group dedicato. Nel portale cerca **API Management services → Create**. Nella scheda **Basics**:
@@ -400,10 +422,305 @@ Il push a `main` del commit `e2d1204` ha effettivamente attivato il Publisher. G
 
 Non approvare la run bloccata. Nel file generato, uno step riceve tutti i secret disponibili tramite `toJSON(secrets)` per sostituire i segnaposto. Non sappiamo se sia il motivo preciso del blocco, ma in questo lab non ci sono override attivi che richiedano quella sostituzione. Prima di riprovare, rivedi il workflow, passa esplicitamente solo i valori richiesti e usa una versione riproducibile di APIOps. [Buone pratiche di sicurezza GitHub Actions](https://docs.github.com/en/actions/reference/security/secure-use)
 
-La [PR #12](https://github.com/lluthus/azure-apim-enterprise-lab/pull/12) rimuove solo la sostituzione dei token dal Publisher, senza togliere il supporto agli override DEV/PROD. La modifica è da integrare e testare. Una futura esercitazione userà due URL backend diversi e un Named Value collegato a Key Vault: così separiamo configurazione per ambiente, segreti del backend e login OIDC.
+La [PR #12](https://github.com/lluthus/azure-apim-enterprise-lab/pull/12) rimuove solo la sostituzione dei token dal Publisher, senza togliere il supporto agli override DEV/PROD. La modifica è su `main`; il primo avvio manuale ha superato il login OIDC. Una futura esercitazione userà due URL backend diversi e un Named Value collegato a Key Vault: così separiamo configurazione per ambiente, segreti del backend e login OIDC.
+
+### Publisher verde, ma l’API non compare
+
+Il [run #2](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/49921501493/job/153861126924) è riuscito, ma il riepilogo aveva zero creazioni e aggiornamenti. La modalità incrementale ha elaborato `9a5aded`, che non cambiava gli artefatti APIM. Un esito verde non significa che siano state pubblicate API.
+
+Quando il DEV è appena ricreato, avvia una nuova run da **Actions → Run APIM Publisher → Run workflow** e scegli `main`, `dev` e `publish-all-artifacts-in-repo`. Non rilanciare il job incrementale precedente. Il workflow fa il dry-run e poi applica le modifiche a DEV. Verifica nel riepilogo che abbia elaborato Partner Catalog e prova `SKU-001` dal portale con una subscription key valida. Nel [run #3](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/49922021128) il publish completo è riuscito: 3 creazioni/aggiornamenti, 1 patch e 0 cancellazioni. Il catalogo è ricomparso e il test nel portale è riuscito. La console Test usa di default la chiave della subscription APIM all-access anche se non la inserisci a mano. Questo è uno smoke test del mock, non una prova di accesso anonimo. Per quest’ultima usa il gateway senza header `Ocp-Apim-Subscription-Key` e senza query `subscription-key`. Nel lab questa chiamata ha restituito `401 Access Denied` con `missing subscription key`: il gateway richiede la chiave anche quando l’operazione è un mock. Nei test JWT teniamo valida la subscription key per isolare il controllo del token. [Test dal portale](https://learn.microsoft.com/azure/api-management/import-and-publish#test-the-new-api-in-the-azure-portal)
 
 ### Cosa resta da verificare
 
 - Configurare e collaudare l’approvazione su `prod`. La scelta di `prod` nel menu del workflow non attiva da sola il gate: il job deve usare l’ambiente GitHub `prod` con **Required reviewers** configurato. Per il provisioning temporaneo, controlla prima `azd provision --preview -e prod`.
 
-A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC in sola lettura è verificato; restano da collaudare il publish da GitHub e il gate PROD.
+A questo punto abbiamo generato i file in locale, verificato i nomi dei secret, salvato la credenziale e assegnato i ruoli DEV. Prima del push, rivedi i file da committare e usa un branch dedicato: il Publisher generato ascolta i push a `main`. Il login OIDC in sola lettura è verificato; il publish completo DEV da GitHub è verificato; resta da collaudare il gate PROD.
+
+## 10. Primo collaudo JWT su una revisione DEV
+
+Abbiamo creato la revisione 2 di Partner Catalog e ottenuto `200 OK` per `SKU-001` dalla console del portale prima di aggiungere il JWT. La nuova revisione resta non corrente per non cambiare il comportamento dell’URL normale. Non corrente non significa privata: l’URL con `;rev=2` resta raggiungibile per chi supera i controlli di accesso. Controlla il selettore della revisione e l’URL della richiesta nel pannello Test. [Revisioni APIM](https://learn.microsoft.com/azure/api-management/api-management-revisions)
+
+In Entra abbiamo registrato `partner-catalog-api-dev` come app single tenant, salvato l’Application ID URI `api://<application-client-id>` e aggiunto lo scope delegato `Catalog.Read`. Il consenso del lab è impostato su **Admins and users**, soggetto alle regole del tenant. Questa è l’identità della risorsa per cui viene emesso il token, separata dall’identità OIDC del Publisher. [Esporre un’API in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-expose-web-apis)
+
+### Ottieni un access token con MSAL e device code (verificato nel lab)
+
+Il client di test è `partner-catalog-client-dev`, una seconda app single tenant, senza redirect URI o client secret. In **Authentication** abilita **Allow public client flows** solo sul client. In **API permissions → Add a permission → My APIs → partner-catalog-api-dev**, aggiungi **Delegated permissions → Catalog.Read**. Qui chiediamo l’accesso per conto di un utente; non usiamo l’identità GitHub del Publisher. [Permessi delegati in Entra](https://learn.microsoft.com/entra/identity-platform/quickstart-configure-app-access-web-apis)
+
+Dal Dev Container, usa il Directory (tenant) ID, il Client ID del **client di test** e lo scope esposto dall’**API**: `api://<application-client-id-dell-API>/Catalog.Read`. Il blocco effettua un login Entra, ma non cambia risorse Azure o policy APIM e non salva il token su disco.
+
+```bash
+(
+  # Ferma il blocco se un comando fallisce o manca una variabile.
+  set -euo pipefail
+
+  # Leggi gli identificatori senza scriverli nel repo.
+  read -r -p 'Directory (tenant) ID: ' TENANT_ID
+  read -r -p 'Client ID di partner-catalog-client-dev: ' CLIENT_ID
+  read -r -p 'Scope completo dell’API (es. api://.../Catalog.Read): ' API_SCOPE
+  # Passa gli identificatori al processo Node.
+  export TENANT_ID CLIENT_ID API_SCOPE
+
+  # Lavora in una directory temporanea e puliscila all’uscita.
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  # Installa MSAL solo qui, senza toccare il repository.
+  npm install --no-audit --no-fund @azure/msal-node
+
+  # Esegui lo script direttamente; non serve creare un file JavaScript.
+  node <<'JS'
+const { PublicClientApplication } = require('@azure/msal-node');
+// Configura il client pubblico e l'autorità Entra del tenant del lab.
+const app = new PublicClientApplication({ auth: {
+  clientId: process.env.CLIENT_ID,
+  authority: 'https://login.microsoftonline.com/' + process.env.TENANT_ID
+}});
+
+(async () => {
+  // Chiedi lo scope delegato e mostra le istruzioni per il login.
+  const result = await app.acquireTokenByDeviceCode({
+    scopes: [process.env.API_SCOPE],
+    deviceCodeCallback: response => console.log(response.message)
+  });
+  // Decodifica il payload per ispezionare le claim: non verifica la firma.
+  const payload = JSON.parse(Buffer.from(result.accessToken.split('.')[1], 'base64url'));
+  // Mostra solo le claim utili, senza stampare il token.
+  console.log({ ver: payload.ver, aud: payload.aud, scp: payload.scp });
+})().catch(err => {
+  // In caso di errore mostra il codice e termina con esito non riuscito.
+  console.error(err.errorCode || err.name);
+  process.exitCode = 1;
+});
+JS
+)
+```
+
+Apri la pagina indicata da MSAL e inserisci il codice solo lì. Non incollare il codice né il token nella chat o nel repo. Il risultato atteso è `scp` contenente `Catalog.Read`; osserva `ver` e `aud` invece di indovinare il formato dell’audience. Nel lab il device code flow ha rilasciato il token. Nel test del gateway abbiamo mantenuto valida la subscription key e non abbiamo aggiunto rate limiting. [Device code con MSAL Node](https://learn.microsoft.com/entra/msal/javascript/node/acquire-token-requests)
+
+### Applica il controllo JWT sulla rev 2
+
+Nell’editor XML **Design → Get product → Inbound processing**, inserisci `validate-azure-ad-token` dopo `<base />` e prima di `mock-response`. Usa il Directory (tenant) ID del lab per `tenant-id` e il valore esatto di `aud` osservato nel token per `<audiences><audience>…</audience></audiences>`. Il Client ID del client di test non è l’audience. Non imponiamo ancora lo scope nella policy: prima isoliamo la validazione del token e della sua destinazione. [Riferimento Microsoft](https://learn.microsoft.com/azure/api-management/validate-azure-ad-token-policy)
+
+**Save modifica Azure**: conferma dal selettore che stai modificando la revisione 2, poi salva senza usare **Make current**. Con una subscription key valida, il test senza header `Authorization` deve fallire con `401` per JWT mancante. Il 18 dicembre il test dal portale sulla rev 2 senza bearer ha restituito `401` con `Azure AD JWT not present`: la richiesta ha raggiunto il controllo JWT. Il test positivo da Bash ha poi restituito `200 OK` con bearer e chiave APIM.
+
+### Prova il gateway con e senza bearer
+
+Se l’istanza è stata rimossa, il publish completo ripristina il mock, non la policy JWT del lab. Ricrea una revisione non corrente e applica lì la policy. Se DEV esiste ancora, controlla la revisione e l’ordine della policy.
+
+1. **Senza token:** nel portale apri **Test → Get product** sulla revisione 2, usa `SKU-001` e una subscription key valida. Non aggiungere `Authorization`. Nel lab: **401, `Azure AD JWT not present`**.
+2. **Con token:** incolla il blocco completo qui sotto in Bash su WSL o nel Dev Container. Usa gli stessi identificatori Entra e una chiave APIM DEV valida. Il token resta in memoria e Node lo manda direttamente al gateway. Nel lab: **200**. Per la prova con lo scope di controllo, riusa lo stesso blocco con il client e lo scope indicati più sotto. La GET non cambia la configurazione Azure.
+
+Confronta l’URL nel blocco con quello del pannello Test. Se il numero della revisione è cambiato, aggiorna `;rev=2`, mantenendo l’host DEV. Non mettere chiavi nella query string. [Accesso a una revisione APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-get-started-revise-api#access-an-api-revision)
+
+Quando il browser mostra **Approve sign-in on another device**, premi **Approve** solo se hai avviato tu il comando con il codice appena generato e riconosci il client del lab. **This wasn't me** interrompe il login. Dopo la conferma, il terminale prosegue da solo. Non condividere il codice di login, il token o la chiave.
+
+```bash
+(
+  # Ferma il blocco se un comando fallisce o manca una variabile.
+  set +x
+  set -euo pipefail
+
+  # Leggi gli identificatori senza scriverli nel repo.
+  read -r -p 'Directory (tenant) ID: ' TENANT_ID
+  read -r -p 'Application (client) ID del client Read o Probe: ' CLIENT_ID
+  read -r -p 'Scope completo (api://.../Catalog.Read oppure /Catalog.Probe): ' API_SCOPE
+  # Passa gli identificatori al processo Node.
+  export TENANT_ID CLIENT_ID API_SCOPE
+
+  # Lavora in una directory temporanea e puliscila all’uscita.
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  cd "$tmp"
+  # Installa MSAL solo qui, senza toccare il repository.
+  npm install --no-audit --no-fund @azure/msal-node
+
+  # Leggi una chiave APIM DEV valida senza mostrarla.
+  read -r -s -p 'Subscription key APIM (DEV): ' DEV_APIM_KEY
+  printf '\n'
+  # Passa la chiave separatamente dal codice JavaScript (descrittore 3).
+  node 3<<<"$DEV_APIM_KEY" <<'JS'
+const { PublicClientApplication } = require('@azure/msal-node');
+const key = require('node:fs').readFileSync(3, 'utf8').trim();
+// Configura il client pubblico e l'autorità Entra del tenant del lab.
+const app = new PublicClientApplication({ auth: {
+  clientId: process.env.CLIENT_ID,
+  authority: 'https://login.microsoftonline.com/' + process.env.TENANT_ID
+}});
+
+(async () => {
+  // Chiedi lo scope delegato e mostra le istruzioni per il login.
+  const result = await app.acquireTokenByDeviceCode({
+    scopes: [process.env.API_SCOPE],
+    deviceCodeCallback: response => console.log(response.message)
+  });
+  // Leggi gli scope per verificare il caso di test. Non valida la firma.
+  const payload = JSON.parse(Buffer.from(result.accessToken.split('.')[1], 'base64url'));
+  const scopes = (payload.scp || '').split(/\s+/).filter(Boolean);
+  console.log('Scope nel token:', scopes.join(' ') || '(nessuno)');
+  if (process.env.API_SCOPE.endsWith('/Catalog.Probe') &&
+      (scopes.length !== 1 || scopes[0] !== 'Catalog.Probe')) {
+    throw new Error('Test interrotto: il token deve contenere solo Catalog.Probe.');
+  }
+
+  // Chiama solo il gateway DEV, sulla revisione esplicita, senza seguire redirect.
+  const response = await fetch(
+    'https://apim-lluthus-lab-dev.azure-api.net/partner-catalog/v1;rev=2/products/SKU-001',
+    {
+      redirect: 'error',
+      headers: {
+        'Ocp-Apim-Subscription-Key': key,
+        Authorization: 'Bearer ' + result.accessToken
+      }
+    }
+  );
+  // Mostra lo stato senza stampare credenziali o corpo della risposta.
+  console.log('APIM rev 2 con bearer: HTTP ' + response.status);
+  await response.body?.cancel();
+})().catch(err => {
+  // In caso di errore mostra il codice e termina con esito non riuscito.
+  console.error(err.errorCode || err.message);
+  process.exitCode = 1;
+});
+JS
+)
+```
+
+Per interpretare un `401`, distingui `missing subscription key`, `Azure AD JWT not present` e `Invalid Azure AD JWT`. Nell’ultimo caso confronta prima l’audience e il tenant con quelli del token; il messaggio da solo non identifica la causa. Il test dimostra che la policy della rev 2 accetta un token valido per l’API: il rate limiting non è ancora applicato. Per la verifica dello scope, vedi il passo qui sotto. La policy del lab resta sulla revisione DEV, non negli artefatti di pubblicazione.
+
+
+### Richiedi lo scope delegato `Catalog.Read`
+
+Nell’inbound di **Get product** sulla revisione DEV 2, aggiungi questo blocco dentro `validate-azure-ad-token`, subito dopo `</audiences>`. **Save modifica Azure**: non promuovere la revisione.
+
+```xml
+<required-claims>
+    <claim name="scp" match="all" separator=" ">
+        <value>Catalog.Read</value>
+    </claim>
+</required-claims>
+```
+
+Lo spazio come separatore permette di controllare `Catalog.Read` anche quando il token contiene più scope. [Riferimento Microsoft Learn](https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy)
+
+Nel test negativo tieni fissi tenant, API (audience), URL di DEV rev 2 e subscription key. Prepara in Entra lo scope delegato `Catalog.Probe` sulla stessa app API e registra un client pubblico separato, `partner-catalog-client-probe-dev`, single tenant, senza redirect URI o secret. Abilita **Allow public client flows** su quel client e aggiungi come unico permesso delegato di Partner Catalog `Catalog.Probe`. Queste operazioni cambiano le registrazioni Entra, non la policy APIM.
+
+Rilancia [lo stesso blocco Bash](#prova-il-gateway-con-e-senza-bearer) con l’Application (client) ID di `partner-catalog-client-probe-dev` e lo scope completo che termina in `/Catalog.Probe`. Il blocco interrompe il test se il token contiene altro. Nel primo tentativo abbiamo usato il client del test positivo: Entra ha incluso entrambi gli scope già concessi e APIM ha risposto `200`. Quel tentativo non verificava il rifiuto. [Scope già concessi in Entra](https://learn.microsoft.com/en-us/entra/architecture/authorize-applications-resources-workloads)
+
+| Chiamata a Get product su DEV rev 2, con chiave APIM valida | Esito osservato |
+| --- | --- |
+| Senza bearer, dal portale (18 dicembre) | `401`, JWT mancante |
+| Bearer con `Catalog.Read`, da Bash (19 dicembre) | `200` |
+| Bearer con il solo `Catalog.Probe`, da Bash (19 dicembre) | `401` |
+
+La prima prova isola la presenza del token; le altre due confrontano il permesso richiesto con uno scope che non lo concede. Il rate limiting è un esercizio separato.
+
+## 11. Porta in Git una modifica provata su APIM
+
+Abbiamo provato la policy JWT direttamente sulla revisione 2 di DEV. Azure contiene già la modifica, Git non ancora. Con APIOps ci sono due ingressi nello stesso processo: se parti dal codice, apri tu la PR; se parti dal portale Azure, l’Extractor salva la configurazione in artefatti e il workflow propone una PR. Dopo **review → merge**, il Publisher applica gli artefatti approvati al target. [Flusso APIOps di Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops)
+
+### Prima verifica in locale
+
+Nel test, `configuration.extractor.yaml` conteneva `apiNames: [partner-catalog]`: limitava **solo** le API selezionate. Gli altri tipi omessi erano inclusi per default; la CLI può aggiungere anche dipendenze referenziate. La CLI ha accettato `apiNames` ma lo ha segnalato come deprecato: per un nuovo filtro usa `apis`. Una chiave con `[]` esclude esplicitamente quel tipo; verifica comunque l’output prima di caricarlo in GitHub. [Riferimento del filtro](https://github.com/Azure/apiops-cli/blob/main/docs/commands/extract.md#filter-configuration) `configuration.dev.yaml` è il file di override del **Publisher**: può restare vuoto se non servono override per DEV, e non cambia ciò che viene estratto. [Filtro e override in APIOps CLI](https://github.com/Azure/apiops-cli/blob/main/docs/getting-started.md#3-filter-extraction-to-specific-apis)
+
+Dalla root del repo in Bash, estrai in una cartella temporanea. **Questo passaggio non cambia Azure né i file del repo.**
+
+```bash
+(
+  # Interrompi il blocco se un comando fallisce.
+  set -euo pipefail
+
+  # Crea la cartella temporanea e leggi la sottoscrizione DEV.
+  tmp=$(mktemp -d)
+  sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e dev)
+
+  # Estrai da DEV con il filtro del repo, senza pubblicare.
+  apiops extract \
+    --subscription-id "$sub" \
+    --resource-group rg-apim-lab-dev \
+    --service-name apim-lluthus-lab-dev \
+    --filter configuration.extractor.yaml \
+    --output "$tmp"
+
+  # Mostra i percorsi, non il contenuto delle policy.
+  grep -rl --include='*.xml' 'Catalog.Read' "$tmp" ||
+    echo 'Nessuna policy estratta contiene Catalog.Read.'
+  printf 'Artefatti estratti in: %s\n' "$tmp"
+)
+```
+
+**Verificato il 19 dicembre:** 26 risorse, zero errori. Il controllo ha trovato `Catalog.Read` in `apis/partner-catalog;rev=2/operations/get-product/policy.xml`. L’estrazione ha incluso anche la revisione corrente, gruppi, prodotti, subscription APIM e policy globale. Non usare questo output grezzo nella PR pubblica: prima restringi il filtro e riesegui il controllo locale. Se `Catalog.Read` non compare, non significa che la policy sia sparita da APIM: significa che non è negli artefatti di questa estrazione. Non lanciare il Publisher per scoprirlo e non promuovere la revisione per farla comparire.
+
+### Seconda prova: restringi il filtro senza toccare il repo
+
+Per la prima ispezione basta una cartella temporanea: i file grezzi restano fuori dal checkout. Una [worktree Git](https://git-scm.com/docs/git-worktree) serve invece se vuoi preparare una modifica su un branch, fare diff e commit senza interrompere il lavoro nel checkout principale. Qui stiamo solo ispezionando l’output, quindi usiamo di nuovo una cartella temporanea.
+
+Questo blocco prova la chiave nuova **apis**, esclude esplicitamente gli altri tipi a livello di filtro e lascia abilitata la risoluzione delle dipendenze. Non cambia Azure, non sovrascrive il filtro del repo e non manda nulla a GitHub.
+
+```bash
+(
+  # Ferma il blocco se un comando fallisce.
+  set -euo pipefail
+
+  # Crea la cartella di prova e scrive un filtro solo per questa esecuzione.
+  tmp=$(mktemp -d)
+  cat > "$tmp/filter.yaml" <<'YAML'
+apis:
+  - partner-catalog
+backends: []
+products: []
+namedValues: []
+loggers: []
+diagnostics: []
+tags: []
+policyFragments: []
+gateways: []
+versionSets: []
+groups: []
+subscriptions: []
+schemas: []
+policies: []
+policyRestrictions: []
+documentations: []
+workspaces: []
+YAML
+
+  # Legge la sottoscrizione DEV e salva i messaggi di azd a parte.
+  sub=$(azd env get-value AZURE_SUBSCRIPTION_ID -e dev 2>"$tmp/azd.log")
+
+  # Salva il log completo; se l’estrazione fallisce, mostra le ultime dieci righe.
+  if ! apiops extract \
+    --subscription-id "$sub" \
+    --resource-group rg-apim-lab-dev \
+    --service-name apim-lluthus-lab-dev \
+    --filter "$tmp/filter.yaml" \
+    --output "$tmp/artifacts" >"$tmp/extract.log" 2>&1; then
+    tail -n 10 "$tmp/extract.log"
+    exit 1
+  fi
+
+  # Mostra il riepilogo, i tipi estratti e i percorsi delle policy, non il loro contenuto.
+  grep -E 'Extraction complete:|^Total:' "$tmp/extract.log" || true
+  cd "$tmp/artifacts"
+  printf '\nCartelle estratte:\n'
+  find . -mindepth 1 -maxdepth 1 -type d | sort
+  printf '\nPolicy con Catalog.Read:\n'
+  grep -rl --include='*.xml' 'Catalog.Read' . ||
+    echo 'Nessuna policy estratta contiene Catalog.Read.'
+  printf '\nLog e artefatti in: %s\n' "$tmp"
+)
+```
+
+**Verificato il 19 dicembre:** l’unica cartella estratta è `apis`; la policy con `Catalog.Read` è in `apis/partner-catalog;rev=2/operations/get-product/policy.xml`. Non è stata estratta la cartella `subscriptions`. Il primo tentativo del filtro ristretto era fallito con `ChainedTokenCredential authentication failed`, prima di poter validare il filtro: in quel caso controlla il login locale di `az` nel Dev Container con `az account get-access-token --subscription "$sub" --output none`, usando per `sub` lo stesso valore DEV del blocco. Non modificare IAM o le credenziali GitHub per diagnosticare un errore del login locale.
+
+Per preparare la PR di configurazione senza cambiare il checkout di `main`, abbiamo usato un secondo checkout Git da Ubuntu/WSL, sotto `../azure-apim-enterprise-lab.worktrees/`, seguendo il [layout predefinito di Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference). Dentro la worktree abbiamo modificato solo i due YAML, controllato `git diff --check` e `git diff --stat`, poi fatto push del branch e aperto la PR verso `main`.
+
+### Poi passa a GitHub Actions
+
+Il filtro verificato è già su `main` in `configuration.extractor.yaml` ([PR #14](https://github.com/lluthus/azure-apim-enterprise-lab/pull/14)). GitHub non legge il file temporaneo. Dopo aver ispezionato i file locali, in GitHub avvia **Actions → Run APIM Extractor → Run workflow**, scegli `dev` e `configuration.extractor.yaml`. Il workflow carica gli artefatti e prova ad aprire una PR: verifica prima in locale che non ci siano credenziali, valori riservati o configurazioni che non vuoi pubblicare. Controlla il diff della PR, non solo il log verde. Non mergiare finché non hai verificato il contenuto e il target.
+
+Il Publisher ha come target predefinito `dev` su push a `main` e ascolta solo `apim-artifacts/**` e `configuration.dev.yaml`. La PR #14 ha corretto il percorso degli artefatti e separato i cambi al filtro di estrazione dal trigger di deploy. La PR non contiene artefatti ed è separata dalla futura PR della policy JWT. Il trigger positivo va ancora collaudato con la PR dell’Extractor. Il dry-run del Publisher non sostituisce la review prima del merge. [Filtri dei percorsi in GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore)
+
+### Review della PR e approvazione PROD non sono la stessa cosa
+
+- **Review prima del merge:** un `CODEOWNER` può essere obbligatorio tramite branch protection. Sul repo pubblico non serve GitHub Pro. Una revisione fatta da chi ha scritto le modifiche non è equivalente a una review indipendente. [GitHub: CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- **Approvazione prima del deploy:** il job deve usare l’environment `prod` con **Required reviewers** configurato. Avviare il workflow a mano non impone quel gate. GitHub Free lo supporta sui repo pubblici; GitHub Pro non lo aggiunge a un repo privato. Il gate PROD del lab non è ancora collaudato. [GitHub: deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
