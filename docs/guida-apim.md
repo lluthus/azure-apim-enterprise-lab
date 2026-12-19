@@ -15,7 +15,7 @@ Il programma della [Azure API Management Masterclass di Nitish Shete](https://ww
 | 2. Fondamenti API (opzionale) | 9–21 | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
 | 3. Primi passi in APIM | 22–36 | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
 | 4. Backend, policy, debug, cache ed export | 37–53 | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
-| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT verificato su DEV rev 2 (lezione 57). Prossimo: autorizzazione con `Catalog.Read`. Rate limiting e Developer Portal restano separati. |
+| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT e autorizzazione con `Catalog.Read` verificati su DEV rev 2 (lezione 57). Rate limiting e Developer Portal restano separati. |
 | 6. Bilanciamento, circuit breaker e credenziali | 72–77 | Da fare. |
 | 7. Networking | 78–86 | Da fare. |
 | 8. APIOps | 87–98 | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
@@ -508,7 +508,7 @@ Nell’editor XML **Design → Get product → Inbound processing**, inserisci `
 Se l’istanza è stata rimossa, il publish completo ripristina il mock, non la policy JWT del lab. Ricrea una revisione non corrente e applica lì la policy. Se DEV esiste ancora, controlla la revisione e l’ordine della policy.
 
 1. **Senza token:** nel portale apri **Test → Get product** sulla revisione 2, usa `SKU-001` e una subscription key valida. Non aggiungere `Authorization`. Nel lab: **401, `Azure AD JWT not present`**.
-2. **Con token:** incolla il blocco completo qui sotto in Bash su WSL o nel Dev Container. Usa gli stessi identificatori Entra e una chiave APIM DEV valida. Il token resta in memoria e Node lo manda direttamente al gateway. Nel lab: **200**. La GET non cambia la configurazione Azure.
+2. **Con token:** incolla il blocco completo qui sotto in Bash su WSL o nel Dev Container. Usa gli stessi identificatori Entra e una chiave APIM DEV valida. Il token resta in memoria e Node lo manda direttamente al gateway. Nel lab: **200**. Per la prova con lo scope di controllo, riusa lo stesso blocco con il client e lo scope indicati più sotto. La GET non cambia la configurazione Azure.
 
 Confronta l’URL nel blocco con quello del pannello Test. Se il numero della revisione è cambiato, aggiorna `;rev=2`, mantenendo l’host DEV. Non mettere chiavi nella query string. [Accesso a una revisione APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-get-started-revise-api#access-an-api-revision)
 
@@ -522,8 +522,8 @@ Quando il browser mostra **Approve sign-in on another device**, premi **Approve*
 
   # Leggi gli identificatori senza scriverli nel repo.
   read -r -p 'Directory (tenant) ID: ' TENANT_ID
-  read -r -p 'Client ID di partner-catalog-client-dev: ' CLIENT_ID
-  read -r -p 'Scope completo api://.../Catalog.Read: ' API_SCOPE
+  read -r -p 'Application (client) ID del client Read o Probe: ' CLIENT_ID
+  read -r -p 'Scope completo (api://.../Catalog.Read oppure /Catalog.Probe): ' API_SCOPE
   # Passa gli identificatori al processo Node.
   export TENANT_ID CLIENT_ID API_SCOPE
 
@@ -553,6 +553,15 @@ const app = new PublicClientApplication({ auth: {
     scopes: [process.env.API_SCOPE],
     deviceCodeCallback: response => console.log(response.message)
   });
+  // Leggi gli scope per verificare il caso di test. Non valida la firma.
+  const payload = JSON.parse(Buffer.from(result.accessToken.split('.')[1], 'base64url'));
+  const scopes = (payload.scp || '').split(/\s+/).filter(Boolean);
+  console.log('Scope nel token:', scopes.join(' ') || '(nessuno)');
+  if (process.env.API_SCOPE.endsWith('/Catalog.Probe') &&
+      (scopes.length !== 1 || scopes[0] !== 'Catalog.Probe')) {
+    throw new Error('Test interrotto: il token deve contenere solo Catalog.Probe.');
+  }
+
   // Chiama solo il gateway DEV, sulla revisione esplicita, senza seguire redirect.
   const response = await fetch(
     'https://apim-lluthus-lab-dev.azure-api.net/partner-catalog/v1;rev=2/products/SKU-001',
@@ -564,12 +573,12 @@ const app = new PublicClientApplication({ auth: {
       }
     }
   );
-  // Mostra solo lo stato, non le credenziali o il corpo della risposta.
+  // Mostra lo stato senza stampare credenziali o corpo della risposta.
   console.log('APIM rev 2 con bearer: HTTP ' + response.status);
   await response.body?.cancel();
 })().catch(err => {
   // In caso di errore mostra il codice e termina con esito non riuscito.
-  console.error(err.errorCode || err.name);
+  console.error(err.errorCode || err.message);
   process.exitCode = 1;
 });
 JS
@@ -593,7 +602,14 @@ Nell’inbound di **Get product** sulla revisione DEV 2, aggiungi questo blocco 
 
 Lo spazio come separatore permette di controllare `Catalog.Read` anche quando il token contiene più scope. [Riferimento Microsoft Learn](https://learn.microsoft.com/en-us/azure/api-management/validate-azure-ad-token-policy)
 
-- **Verificato il 19 dicembre:** lo script Bash ha restituito **HTTP 200** con un token che contiene `Catalog.Read` e una subscription key valida.
-- **Da verificare:** usa la stessa URL e la stessa chiave, ma un token Entra valido per la stessa API che contenga soltanto uno scope di prova, ad esempio `Catalog.Probe`. Controlla in locale che `scp` non includa `Catalog.Read`, senza stampare o condividere il token. Il risultato atteso è **HTTP 401** con la configurazione predefinita della policy. Un test senza bearer non dimostra il controllo dello scope.
+Nel test negativo tieni fissi tenant, API (audience), URL di DEV rev 2 e subscription key. Prepara in Entra lo scope delegato `Catalog.Probe` sulla stessa app API e registra un client pubblico separato, `partner-catalog-client-probe-dev`, single tenant, senza redirect URI o secret. Abilita **Allow public client flows** su quel client e aggiungi come unico permesso delegato di Partner Catalog `Catalog.Probe`. Queste operazioni cambiano le registrazioni Entra, non la policy APIM.
 
-**Primo tentativo del test negativo:** chiedendo solo `Catalog.Probe` con il client già autorizzato a `Catalog.Read`, Entra ha emesso un token con entrambi gli scope. Non è un test valido del rifiuto. Usa un client pubblico di prova separato con il solo permesso delegato `Catalog.Probe`, lasciando intatto il client del test positivo. [Comportamento degli scope già concessi in Entra](https://learn.microsoft.com/en-us/entra/architecture/authorize-applications-resources-workloads)
+Rilancia [lo stesso blocco Bash](#prova-il-gateway-con-e-senza-bearer) con l’Application (client) ID di `partner-catalog-client-probe-dev` e lo scope completo che termina in `/Catalog.Probe`. Il blocco interrompe il test se il token contiene altro. Nel primo tentativo abbiamo usato il client del test positivo: Entra ha incluso entrambi gli scope già concessi e APIM ha risposto `200`. Quel tentativo non verificava il rifiuto. [Scope già concessi in Entra](https://learn.microsoft.com/en-us/entra/architecture/authorize-applications-resources-workloads)
+
+| Chiamata a Get product su DEV rev 2, con chiave APIM valida | Esito osservato |
+| --- | --- |
+| Senza bearer, dal portale (18 dicembre) | `401`, JWT mancante |
+| Bearer con `Catalog.Read`, da Bash (19 dicembre) | `200` |
+| Bearer con il solo `Catalog.Probe`, da Bash (19 dicembre) | `401` |
+
+La prima prova isola la presenza del token; le altre due confrontano il permesso richiesto con uno scope che non lo concede. Il rate limiting è un esercizio separato.
