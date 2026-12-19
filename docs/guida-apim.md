@@ -577,13 +577,15 @@ const app = new PublicClientApplication({ auth: {
   console.log('APIM rev 2 con bearer: HTTP ' + response.status);
   await response.body?.cancel();
 })().catch(err => {
-  // In caso di errore mostra il codice e termina con esito non riuscito.
-  console.error(err.errorCode || err.message);
+  // Mostra il dettaglio utile di un errore, senza stampare il token o la chiave.
+  console.error('Dettaglio:', err.cause?.code ?? err.cause?.message ?? err.errorCode ?? err.message);
   process.exitCode = 1;
 });
 JS
 )
 ```
+
+Se vedi `Dettaglio:` senza uno stato HTTP, la chiamata non ha prodotto una risposta utilizzabile dallo script. Non interpretarlo come un `401` della policy.
 
 Per interpretare un `401`, distingui `missing subscription key`, `Azure AD JWT not present` e `Invalid Azure AD JWT`. Nell’ultimo caso confronta prima l’audience e il tenant con quelli del token; il messaggio da solo non identifica la causa. Il test dimostra che la policy della rev 2 accetta un token valido per l’API: il rate limiting non è ancora applicato. Per la verifica dello scope, vedi il passo qui sotto. La policy del lab resta sulla revisione DEV, non negli artefatti di pubblicazione.
 
