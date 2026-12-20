@@ -123,7 +123,7 @@ jobs:
 
           echo "OK: policy rev 2 verificata, nessun artefatto caricato."
 
-            - name: Check DEV artifacts for real identifiers
+      - name: Check DEV artifacts for real identifiers
         shell: bash
         env:
           CHECK_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
