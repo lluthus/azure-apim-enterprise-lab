@@ -123,6 +123,37 @@ jobs:
 
           echo "OK: policy rev 2 verificata, nessun artefatto caricato."
 
+            - name: Check DEV artifacts for real identifiers
+        shell: bash
+        env:
+          CHECK_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          CHECK_AUDIENCE: ${{ secrets.APIM_PARTNER_CATALOG_AUDIENCE_DEV }}
+        run: |
+          out="$RUNNER_TEMP/apim-extract"
+          api_id=${CHECK_AUDIENCE#api://}
+          guid='^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$'
+
+          if [[ ! "$CHECK_TENANT_ID" =~ $guid ||
+                "$CHECK_AUDIENCE" != api://* ||
+                ! "$api_id" =~ $guid ||
+                ! -d "$out/apis" ]]; then
+            echo "STOP: valori di controllo o artefatti mancanti o non validi."
+            exit 1
+          fi
+
+          if grep -raiF -e "$CHECK_TENANT_ID" -e "$api_id" "$out" >/dev/null 2>&1; then
+            echo "STOP: trovato un ID reale negli artefatti."
+            exit 1
+          else
+            result=$?
+            if [[ "$result" -ne 1 ]]; then
+              echo "STOP: controllo degli artefatti non riuscito."
+              exit 1
+            fi
+          fi
+
+          echo "OK: nessun ID reale trovato nei file estratti."
+
   create-pull-request:
     needs: extract
     if: ${{ false }}
