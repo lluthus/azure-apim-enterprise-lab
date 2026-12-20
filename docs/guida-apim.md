@@ -17,7 +17,7 @@ Il programma della [Azure API Management Masterclass di Nitish Shete](https://ww
 | 2. Fondamenti API (opzionale) | 9–21 | Parziale: GET e percorso REST di Partner Catalog; usare il resto come ripasso mirato. |
 | 3. Primi passi in APIM | 22–36 | Parziale: istanza, Echo API e chiamate con e senza subscription key. |
 | 4. Backend, policy, debug, cache ed export | 37–53 | Parziale: mock ed export verificati; backend, tracing, cache e altri scope da approfondire. |
-| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT e autorizzazione con `Catalog.Read` verificati su DEV rev 2 (lezione 57). Rate limiting e Developer Portal restano separati. |
+| 5. Sicurezza e Developer Portal | 54–71 | In corso: JWT e autorizzazione con `Catalog.Read` verificati su DEV rev 2 (lezione 57). Rate limiting verificato su DEV rev 3; Developer Portal ancora da provare. |
 | 6. Bilanciamento, circuit breaker e credenziali | 72–77 | Da fare. |
 | 7. Networking | 78–86 | Da fare. |
 | 8. APIOps | 87–98 | Parziale: estrazione e publish completo DEV verificati; approvazione PROD da collaudare. |
@@ -982,3 +982,21 @@ git diff --cached --name-status
 ```
 
 Dopo il controllo, `git commit -m "feat(apim): version Partner Catalog JWT revision"` salva il commit nel branch locale. `git push -u origin feat/apim-partner-catalog-rev2` carica quel branch, non `main`; il repo è pubblico, quindi la review locale viene **prima del push**, non dopo. Apri la PR verso `main`, controlla i file e verifica il target prima di fare merge. Il publish incrementale su DEV e lo smoke test sull’istanza esistente sono distinti da un full publish su APIM appena ricreato.
+
+## 13. Prova il rate limiting senza cambiare la revisione corrente
+
+In **APIM DEV → Partner Catalog → Revisions**, crea una revisione per il test con descrizione `Rate limiting lab`. Nel lab è `rev=3`. Controlla il numero sia prima di aprire l’editor sia dopo, nel tab **Test**: l’URL deve contenere `;rev=3`. Non usare **Make current**. La rev 2 resta il riferimento per il JWT.
+
+Apri **Get product → Inbound processing → editor XML** sulla rev di prova. Dopo `<base />` e l’eventuale validazione JWT, ma **prima di** `<mock-response ... />`, aggiungi:
+
+```xml
+<rate-limit calls="3" renewal-period="30" />
+```
+
+**Save modifica Azure** sulla revisione selezionata. Il rate limit è per subscription APIM. Se la policy JWT è presente anche nella revisione di prova, mantienila: serve un bearer valido con `Catalog.Read` per raggiungere il rate limit. La subscription key è la chiave del gateway APIM, non l’ID della sottoscrizione Azure. Un `401 Azure AD JWT not present` non è una prova del limite. [Microsoft Learn: rate-limit](https://learn.microsoft.com/en-us/azure/api-management/rate-limit-policy)
+
+1. Verifica prima che una chiamata normale riesca. Aspetta che passi la finestra se hai appena usato quella subscription per il test.
+2. Fai quattro richieste consecutive a `GET /partner-catalog/v1;rev=3/products/SKU-001`, con la stessa subscription key e lo stesso bearer se richiesto.
+3. Sul `429`, leggi `Retry-After` e aspetta il numero di secondi indicato. Poi riprova una sola volta.
+
+**Verificato il 20 dicembre, DEV rev 3:** la quarta richiesta ha restituito `429 Too Many Requests` con `Retry-After: 24`; dopo l’attesa la chiamata è tornata a funzionare. La policy di questo esperimento è in Azure DEV, non negli artefatti tracciati. Non pubblicarla automaticamente né promuovere la revisione per ripetere il test.
