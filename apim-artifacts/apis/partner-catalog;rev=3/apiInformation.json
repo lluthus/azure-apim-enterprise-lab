@@ -1,0 +1,34 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis",
+  "name": "partner-catalog;rev=3",
+  "properties": {
+    "displayName": "Partner Catalog",
+    "apiRevision": "3",
+    "description": "",
+    "subscriptionRequired": true,
+    "serviceUrl": null,
+    "backendId": null,
+    "path": "partner-catalog/v1",
+    "protocols": [
+      "https"
+    ],
+    "mcpProperties": null,
+    "a2aProperties": null,
+    "isAgent": false,
+    "agent": null,
+    "jsonRpcProperties": null,
+    "authenticationSettings": {
+      "oAuth2": null,
+      "openid": null,
+      "oAuth2AuthenticationSettings": [],
+      "openidAuthenticationSettings": []
+    },
+    "subscriptionKeyParameterNames": {
+      "header": "Ocp-Apim-Subscription-Key",
+      "query": "subscription-key",
+      "bearer": null
+    },
+    "apiRevisionDescription": "Rate limiting lab",
+    "effectivePath": null
+  }
+}

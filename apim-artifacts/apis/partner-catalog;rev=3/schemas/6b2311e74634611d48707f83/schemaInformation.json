@@ -1,0 +1,17 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis/schemas",
+  "name": "6b2311e74634611d48707f83",
+  "properties": {
+    "contentType": "application/vnd.oai.openapi.components+json",
+    "document": {
+      "components": {
+        "schemas": {
+          "Products-sku-GetRequest": {
+            "type": "string",
+            "x-apim-inline": true
+          }
+        }
+      }
+    }
+  }
+}
