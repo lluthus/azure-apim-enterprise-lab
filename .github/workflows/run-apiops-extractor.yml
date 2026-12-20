@@ -114,14 +114,6 @@ jobs:
             exit "$status"
           fi
 
-      - name: Upload artifacts
-        if: ${{ false }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: apim-artifacts
-          path: ./apim-artifacts
-          retention-days: 30
-
       - name: Verify extracted DEV policy
         shell: bash
         run: |
@@ -178,6 +170,14 @@ jobs:
           fi
 
           echo "OK: nessun ID reale trovato nei file estratti."
+
+      - name: Upload artifacts
+        if: ${{ false }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: apim-artifacts
+          path: ./apim-artifacts
+          retention-days: 30
 
   create-pull-request:
     needs: extract
