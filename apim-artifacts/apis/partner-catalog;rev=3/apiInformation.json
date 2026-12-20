@@ -1,5 +1,4 @@
 {
-  "id": "/subscriptions/091cd57b-4eef-4a71-aa97-73bfb6c0d2e1/resourceGroups/rg-apim-lab-dev/providers/Microsoft.ApiManagement/service/apim-lluthus-lab-dev/apis/partner-catalog;rev=3",
   "type": "Microsoft.ApiManagement/service/apis",
   "name": "partner-catalog;rev=3",
   "properties": {
