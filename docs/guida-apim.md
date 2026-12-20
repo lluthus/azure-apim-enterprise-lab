@@ -751,6 +751,16 @@ Prima di pubblicare, controlla in locale:
 
 **Verificato il 19 dicembre:** entrambi i riferimenti sono presenti; negli artefatti non sono stati trovati gli ID reali e non è stata estratta la cartella `namedValues`. Prima di pubblicare la policy in un altro ambiente, crea lì i Named Values con gli stessi nomi e i valori di quell’ambiente: l’export non li porta con sé.
 
+### Salva la revisione JWT prima di ricreare DEV
+
+Su `main` il full publish ripristina Partner Catalog con il mock, ma la politica JWT della rev 2 non è ancora negli artefatti tracciati. Non serve riattivare l’upload dell’Extractor: possiamo preparare una PR separata dopo aver controllato in locale i soli file della rev 2.
+
+Nell’export il nome della cartella è `apis/partner-catalog;rev=2` e `apiRevision` è `2`; `isCurrent` non è esportato. Non aggiungerlo a mano. Abbiamo copiato questa sola cartella in un percorso temporaneo sotto `apis/` e usato quel percorso come `--source` di `apiops publish --dry-run` su DEV.
+
+**Verificato il 20 dicembre:** il piano ha proposto quattro `PUT`, tutti sotto `partner-catalog;rev=2` (API, operazione, schema e policy), zero cancellazioni e nessuna azione sulla revisione corrente. Un dry-run può proporre `PUT` anche per una risorsa esistente; non ha applicato modifiche e non prova il ripristino da zero.
+
+Prima di aprire la PR, rivedi i cinque file dell’export: metadati API e operazione, policy, schema e OpenAPI. Controlla che contengano solo riferimenti ai Named Values, dati di esempio sintetici e nessuna credenziale o configurazione privata. I Named Values vanno predisposti nell’APIM di destinazione prima di pubblicare la policy.
+
 ### Poi passa a GitHub Actions
 
 Il filtro verificato è già su `main` in `configuration.extractor.yaml` ([PR #14](https://github.com/lluthus/azure-apim-enterprise-lab/pull/14)). GitHub non legge il file temporaneo. **Verificato su GitHub il 20 dicembre:** nel [run di prova sul branch `fix/apiops-extractor-no-transitive`](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/50631723744), OIDC e l’estrazione filtrata da DEV con `--no-transitive` sono riusciti. Il controllo ha trovato la policy della rev 2 con entrambi i riferimenti e `Catalog.Read`, e nessun elemento fuori da `apis`. Upload e creazione PR sono stati saltati; la run ha zero artefatti. Una [seconda prova su GitHub](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/50633832756) ha verificato che nei file estratti dal runner non compaiono né il tenant ID né l’ID dell’API. Il controllo usa `AZURE_TENANT_ID` e il secret di environment `APIM_PARTNER_CATALOG_AUDIENCE_DEV`, senza stampare valori o file. Upload e creazione PR sono rimasti disattivati; GitHub non ha salvato artefatti.
