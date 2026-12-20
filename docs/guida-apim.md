@@ -336,6 +336,38 @@ L’APIM Developer non si mette in pausa: se prevedi una pausa abbastanza lunga,
 
 Il provisioning non ripubblica le API. Il **full publish su DEV** è la scelta per caricare tutto ciò che è tracciato nel commit scelto, non per estrarre tutto da Azure. Il rebuild del mock è già stato collaudato; per il DEV con rev 2 JWT, prima di pubblicare predisponi i Named Values dell’ambiente e verifica i ruoli OIDC. Dopo il publish fai lo smoke test con una subscription key valida della nuova istanza. Non confondere il rebuild del mock con la ricostruzione completa della rev 2, ancora da provare.
 
+### Recupera il DEV appena eliminato (soft delete)
+
+Se vuoi recuperare l’istanza originale invece di ricrearla, controlla prima che Azure la elenchi ancora tra i servizi eliminati. Microsoft documenta una finestra di 48 ore: per il singolo recupero non aspettare e controlla la voce `scheduledPurgeDate` restituita da Azure. Non usare `purge`: è la cancellazione definitiva. [Procedura Microsoft](https://learn.microsoft.com/en-us/azure/api-management/soft-delete#recover-a-soft-deleted-instance)
+
+Dal Dev Container o da Bash/WSL con Azure CLI autenticata nel tenant del lab:
+
+```bash
+# Sola lettura: verifica quale sottoscrizione stai usando.
+az account show --query name -o tsv
+
+# Sola lettura: controlla nome, resource group e scadenza effettiva del recupero.
+az apim deletedservice show --service-name apim-lluthus-lab-dev --location italynorth -o json
+```
+
+Se il record è per il DEV originale, nella tua sottoscrizione del lab, puoi eseguire il ripristino. Il comando seguente **modifica Azure** e riattiva una risorsa a pagamento. Non lo eseguire per semplice verifica.
+
+```bash
+(
+  # Interrompi il blocco se un comando fallisce.
+  set -e
+  # Leggi dalla sottoscrizione attiva l’ID restituito dal servizio eliminato.
+  apim_id=$(az apim deletedservice show --service-name apim-lluthus-lab-dev --location italynorth --query serviceId -o tsv)
+  # Continua soltanto se l’ID punta al DEV originale nel gruppo corretto.
+  [[ "$apim_id" == /subscriptions/*/resourceGroups/rg-apim-lab-dev/providers/Microsoft.ApiManagement/service/apim-lluthus-lab-dev ]] || exit 1
+  # Chiedi ad Azure di recuperare l’istanza; con restore=true gli altri campi sono ignorati.
+  az rest --method put --uri "https://management.azure.com$apim_id?api-version=2024-05-01" \
+    --body '{"location":"italynorth","sku":{"name":"Developer","capacity":1},"properties":{"publisherName":"Lab APIM","publisherEmail":"admin@example.com","restore":true}}' --output none
+)
+```
+
+L’email nell’esempio è un segnaposto. Un comando senza output non prova che il gateway sia già pronto: aspetta che il portale mostri l’istanza **Online**, controlla le API/revisioni e fai uno smoke test. Verifica anche OIDC e le assegnazioni di ruolo prima di usare il Publisher. Non ripubblicare a scatola chiusa. Se la finestra è scaduta, torna al percorso di ricostruzione azd/Bicep + full publish. Questo recupero riguarda solo il DEV principale, non il DEV temporaneo del PoC Toolkit.
+
 ## 9. Prepara GitHub Actions per APIOps
 
 Il publish manuale su `prod-sim` ha funzionato. Ora facciamo eseguire il publish a GitHub Actions. Per questa prova usiamo `dev` e `prod` sia in GitHub sia in azd. Qui `prod` significa produzione **simulata**. `prod-sim` resta il nome dell’esercizio precedente: non serve rinominare o creare risorse per preparare i workflow.
