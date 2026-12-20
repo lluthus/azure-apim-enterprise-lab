@@ -753,13 +753,15 @@ Prima di pubblicare, controlla in locale:
 
 ### Salva la revisione JWT prima di ricreare DEV
 
-Su `main` il full publish ripristina Partner Catalog con il mock, ma la politica JWT della rev 2 non è ancora negli artefatti tracciati. Non serve riattivare l’upload dell’Extractor: possiamo preparare una PR separata dopo aver controllato in locale i soli file della rev 2.
+All’inizio il full publish da `main` ripristinava solo Partner Catalog con il mock. Ora la [PR #15](https://github.com/lluthus/azure-apim-enterprise-lab/pull/15) ha aggiunto a `main` i cinque file della rev 2 con i riferimenti ai Named Values, senza riattivare l’upload dell’Extractor. L’eccezione in `.gitignore` è limitata a `partner-catalog;rev=2/`.
 
 Nell’export il nome della cartella è `apis/partner-catalog;rev=2` e `apiRevision` è `2`; `isCurrent` non è esportato. Non aggiungerlo a mano. Abbiamo copiato questa sola cartella in un percorso temporaneo sotto `apis/` e usato quel percorso come `--source` di `apiops publish --dry-run` su DEV.
 
 **Verificato il 20 dicembre:** il piano ha proposto quattro `PUT`, tutti sotto `partner-catalog;rev=2` (API, operazione, schema e policy), zero cancellazioni e nessuna azione sulla revisione corrente. Un dry-run può proporre `PUT` anche per una risorsa esistente; non ha applicato modifiche e non prova il ripristino da zero.
 
 Prima di aprire la PR, rivedi i cinque file dell’export: metadati API e operazione, policy, schema e OpenAPI. Controlla che contengano solo riferimenti ai Named Values, dati di esempio sintetici e nessuna credenziale o configurazione privata. I Named Values vanno predisposti nell’APIM di destinazione prima di pubblicare la policy.
+
+**Verificato dopo il merge:** il [Publisher incrementale su DEV](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/50637576919) è riuscito. Il dry-run del workflow ha elencato quattro `PUT` sulla rev 2; il publish effettivo ne ha registrato uno solo, `PUT api/partner-catalog;rev=2`, e zero cancellazioni. Non dedurre dal verde che operazione, schema e policy siano stati riapplicati: erano già presenti su DEV. Il ripristino completo su un’istanza nuova rimane da collaudare.
 
 ### Poi passa a GitHub Actions
 
