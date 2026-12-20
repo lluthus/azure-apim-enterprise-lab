@@ -80,14 +80,39 @@ jobs:
       - name: Run APIM Extract (With Configuration)
         if: ${{ github.event.inputs.CONFIGURATION_YAML_PATH != 'Extract All APIs' }}
         run: |
-          npx apiops extract \
+          log="$RUNNER_TEMP/apim-extract.log"
+          if npx apiops extract \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ env.APIM_RESOURCE_GROUP }} \
             --service-name ${{ env.APIM_SERVICE_NAME }} \
             --output "$RUNNER_TEMP/apim-extract" \
             --filter configuration.extractor.yaml \
             --no-transitive \
-            --remove-stale >"$RUNNER_TEMP/apim-extract.log" 2>&1
+            --remove-stale >"$log" 2>&1; then
+            echo "OK: estrazione filtrata completata."
+          else
+            status=$?
+            # Classificazioni fisse: non mostrare il log grezzo o righe che contengono valori.
+            if grep -Eqi 'ChainedTokenCredential|CredentialUnavailable|InvalidAuthenticationToken|AuthenticationFailed|Unauthorized' "$log"; then
+              category="autenticazione Azure"
+            elif grep -Eqi 'AuthorizationFailed|Forbidden|PermissionDenied' "$log"; then
+              category="permessi Azure"
+            elif grep -Eqi 'Resource(Group)?NotFound|ServiceNotFound' "$log"; then
+              category="risorsa APIM non trovata"
+            elif grep -Eqi 'TooManyRequests|Retry-After|throttl' "$log"; then
+              category="limite richieste Azure"
+            elif grep -Eqi 'ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|timed? out|timeout' "$log"; then
+              category="rete o timeout"
+            elif grep -Eqi 'unknown (option|argument|command)|invalid (option|argument)|unsupported option' "$log"; then
+              category="argomenti o versione della CLI"
+            elif grep -Eqi '[1-9][0-9]* errors?' "$log"; then
+              category="uno o più errori durante l’estrazione delle risorse"
+            else
+              category="non riconosciuta"
+            fi
+            printf 'STOP: Extractor DEV, categoria: %s (exit %s).\n' "$category" "$status"
+            exit "$status"
+          fi
 
       - name: Upload artifacts
         if: ${{ false }}
