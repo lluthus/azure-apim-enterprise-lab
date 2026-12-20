@@ -999,7 +999,7 @@ Apri **Get product → Inbound processing → editor XML** sulla rev di prova. D
 2. Fai quattro richieste consecutive a `GET /partner-catalog/v1;rev=3/products/SKU-001`, con la stessa subscription key e lo stesso bearer se richiesto.
 3. Sul `429`, leggi `Retry-After` e aspetta il numero di secondi indicato. Poi riprova una sola volta.
 
-**Verificato il 20 dicembre, DEV rev 3:** la quarta richiesta ha restituito `429 Too Many Requests` con `Retry-After: 24`; dopo l’attesa la chiamata è tornata a funzionare. La policy di questo esperimento è in Azure DEV, non negli artefatti tracciati. Non pubblicarla automaticamente né promuovere la revisione per ripetere il test.
+**Verificato il 20 dicembre, DEV rev 3:** la quarta richiesta ha restituito `429 Too Many Requests` con `Retry-After: 24`; dopo l’attesa la chiamata è tornata a funzionare. La policy è ora negli artefatti di `main` ([PR #16](https://github.com/lluthus/azure-apim-enterprise-lab/pull/16)) come esercizio separato: a differenza della rev 2, **la rev 3 non ha la policy JWT a livello di operazione**, quindi non promuoverla.
 
 Prima di salvare la rev 3 in Git, abbiamo ripetuto l’[export locale con filtro ristretto e senza dipendenze](#ripeti-lexport-della-rev-2-senza-valori-specifici-dellambiente). Il controllo sui due file `operations/get-product/policy.xml` ha trovato `<rate-limit` solo in `partner-catalog;rev=3`, non in `partner-catalog;rev=2`. Per ripetere il controllo, nel Dev Container imposta `out` al percorso dell’export verificato:
 
@@ -1017,4 +1017,8 @@ esac
 ```
 
 Abbiamo poi riusato il [dry-run sulla singola revisione](#individua-ispeziona-e-prova-la-sola-rev-2), impostando `src="$out/apis/partner-catalog;rev=3"` anziché la rev 2. **Piano locale verificato:** quattro `PUT` tutti sulla rev 3 (API, operazione, schema e policy), zero cancellazioni. Nessun publish è avvenuto durante questa prova.
+
+Durante la review abbiamo notato che i tre JSON contenevano un campo `id` al livello radice con il percorso ARM di DEV, incluso l’ID della sottoscrizione Azure. Non è una credenziale; è distinto da tenant ID e audience, per cui avevamo un controllo a parte. Prima della PR #16 abbiamo rimosso **solo** il campo radice `id` da `apiInformation.json`, `operations/get-product/operationInformation.json` e `schemas/.../schemaInformation.json`: in Node, leggi il JSON con `JSON.parse`, fai `delete data.id`, poi riscrivilo con `JSON.stringify`. Non cancellare `name`, `properties` o riferimenti interni. Prova prima questa trasformazione in una cartella temporanea: il dry-run della copia senza `id` ha restituito lo stesso piano. La pulizia non riscrive i commit già visibili e non cambia i file della rev 2.
+
+**Verificato dopo il merge:** il [Publisher DEV della PR #16](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/50643351711) ha previsto quattro `PUT` e registrato un `PUT` effettivo sulla risorsa API della rev 3, con zero cancellazioni. Non è una prova di ripristino su una nuova istanza. Lo smoke test di rate limiting indicato sopra precede il merge.
 
