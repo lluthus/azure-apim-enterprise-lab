@@ -1000,3 +1000,21 @@ Apri **Get product → Inbound processing → editor XML** sulla rev di prova. D
 3. Sul `429`, leggi `Retry-After` e aspetta il numero di secondi indicato. Poi riprova una sola volta.
 
 **Verificato il 20 dicembre, DEV rev 3:** la quarta richiesta ha restituito `429 Too Many Requests` con `Retry-After: 24`; dopo l’attesa la chiamata è tornata a funzionare. La policy di questo esperimento è in Azure DEV, non negli artefatti tracciati. Non pubblicarla automaticamente né promuovere la revisione per ripetere il test.
+
+Prima di salvare la rev 3 in Git, abbiamo ripetuto l’[export locale con filtro ristretto e senza dipendenze](#ripeti-lexport-della-rev-2-senza-valori-specifici-dellambiente). Il controllo sui due file `operations/get-product/policy.xml` ha trovato `<rate-limit` solo in `partner-catalog;rev=3`, non in `partner-catalog;rev=2`. Per ripetere il controllo, nel Dev Container imposta `out` al percorso dell’export verificato:
+
+```bash
+# Controlla la policy della rev 3 senza mostrare il contenuto.
+grep -Fq '<rate-limit' "$out/apis/partner-catalog;rev=3/operations/get-product/policy.xml" &&
+  echo 'Rate limit presente nella rev 3'
+# Distingui assenza della regola da errore di lettura.
+grep -Fq '<rate-limit' "$out/apis/partner-catalog;rev=2/operations/get-product/policy.xml"
+case $? in
+  0) echo 'STOP: rate limit presente anche nella rev 2' ;;
+  1) echo 'Rate limit assente nella rev 2' ;;
+  *) echo 'STOP: impossibile leggere la policy della rev 2' ;;
+esac
+```
+
+Abbiamo poi riusato il [dry-run sulla singola revisione](#individua-ispeziona-e-prova-la-sola-rev-2), impostando `src="$out/apis/partner-catalog;rev=3"` anziché la rev 2. **Piano locale verificato:** quattro `PUT` tutti sulla rev 3 (API, operazione, schema e policy), zero cancellazioni. Nessun publish è avvenuto durante questa prova.
+
