@@ -64,6 +64,18 @@ Un target **non deve essere vuoto**. Su un APIM esistente, un ID di risorsa già
 
 **Regola pratica:** modifica nel portale → estrazione filtrata e PR; modifica già fatta in Git → PR, senza estrazione; merge ordinario su DEV → incrementale; DEV appena ricreato → full publish da Git, dopo aver preparato le dipendenze dell’ambiente.
 
+## APIOps come nel corso, con DEV e PROD temporanei
+
+Il flusso da provare è **portale DEV → Extractor GitHub → PR automatica → merge → Publisher DEV → smoke test → promozione dello stesso commit su PROD**. Manteniamo il metodo del corso, senza estrarre tutto né tenere accese due istanze. L’approvazione della PR e quella del deploy PROD restano due decisioni separate. [Flusso APIOps di riferimento](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) · [Required reviewers su GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+1. **All’inizio della sessione, ripristina solo DEV se manca.** Con azd/Bicep ricrei l’istanza; prima del full publish da `main` ripristina i ruoli Azure, verifica il login OIDC, prepara i Named Values richiesti e usa una subscription key emessa dal DEV ricreato. Dopo il full publish prova Partner Catalog. Un publish incrementale non è un ripristino completo.
+2. **Prova il giro DEV → Git con una sola modifica.** Cambia nel portale un dettaglio riproducibile di Partner Catalog (per esempio la descrizione di `get-product` sulla rev 3, senza renderla corrente). Il workflow deve preparare la PR dai soli file autorizzati e verificati. Su `main` oggi il job è in sola verifica: non carica file e non apre PR. Prima di abilitarli, prepara una copia filtrata, rimuovi gli ID ARM assoluti solo alla radice dei metadati, controlla ID reali e segreti, e carica **esattamente** quella copia. Nessun upload dell’export grezzo e nessuna cancellazione automatica dei file già tracciati.
+3. **Dopo il merge, verifica DEV e annota lo SHA esatto.** Il Publisher DEV esiste già. Controlla il risultato della pipeline e fai uno smoke test. Conserva lo SHA verificato, non soltanto il nome del branch: `main` può avanzare prima di riprendere la promozione.
+4. **Crea il PROD simulato solo per la prova di promozione.** Prima prepara il gate GitHub `prod` con Required reviewers e l’identità OIDC separata dal DEV. Quando l’istanza temporanea è pronta, assegna i ruoli sul target e configura i Named Values di quell’ambiente. Fai il full dry-run da quello SHA sul target vuoto e controlla che non preveda cancellazioni o risorse inattese. Pubblica lo stesso SHA solo dopo l’approvazione, verifica via smoke test e poi rimuovi il target del lab. Non riestrarre da DEV per promuovere. La selezione esplicita dello SHA e il gate PROD non sono ancora collaudati insieme.
+5. **Quando hai finito, rimuovi anche DEV se non serve.** Prima assicurati che le modifiche da conservare siano in Git. Gli environment `dev` e `prod` di GitHub restano; non sono istanze a pagamento. Quando ricrei un’istanza, ricontrolla nome, ruoli e dipendenze: Git non conserva credenziali o assegnazioni di ruolo create a mano.
+
+**Prossimo test:** su DEV, in modalità verifica e senza upload, dimostra che la copia estratta e controllata produce un diff limitato alla sola modifica voluta. Solo dopo abilitiamo la PR automatica. Per questo test non occorre creare PROD.
+
 ## 1. Crea l’istanza e verifica che risponda
 
 Usa una sottoscrizione Azure di test e un resource group dedicato. Nel portale cerca **API Management services → Create**. Nella scheda **Basics**:
