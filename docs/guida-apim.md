@@ -564,8 +564,23 @@ const app = new PublicClientApplication({ auth: {
     await response.body?.cancel();
   }
 })().catch(err => {
-  // Mostra il dettaglio utile di un errore, senza stampare il token o la chiave.
-  console.error('Dettaglio:', err.cause?.code ?? err.cause?.message ?? err.errorCode ?? err.message);
+  // Per gli argomenti HTTP non validi, mostra una categoria fissa, mai gli header.
+  const code = err.cause?.code ?? err.code ?? err.errorCode;
+  if (code === 'UND_ERR_INVALID_ARG') {
+    const message = String(err.cause?.message ?? err.message ?? '');
+    const categories = [
+      [/content[- ]length/i, 'content-length'],
+      [/transfer[- ]encoding/i, 'transfer-encoding'],
+      [/connection|keep[- ]alive/i, 'connection/keep-alive'],
+      [/header key|header name/i, 'nome header'],
+      [/header value|invalid header/i, 'valore header'],
+      [/method|body/i, 'metodo o corpo della richiesta']
+    ];
+    const category = categories.find(([pattern]) => pattern.test(message))?.[1] ?? 'argomento HTTP non riconosciuto';
+    console.error('Dettaglio:', code, '| categoria:', category, '| Node:', process.version);
+  } else {
+    console.error('Dettaglio:', code ?? err.name);
+  }
   process.exitCode = 1;
 });
 JS
