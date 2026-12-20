@@ -1,0 +1,35 @@
+<!--
+    - Policies are applied in the order they appear.
+    - Position <base/> inside a section to inherit policies from the outer scope.
+    - Comments within policies are not preserved.
+-->
+<!-- Add policies as children to the <inbound>, <outbound>, <backend>, and <on-error> elements -->
+<policies>
+	<!-- Throttle, authorize, validate, cache, or transform the requests -->
+	<inbound>
+		<base />
+		<validate-azure-ad-token tenant-id="{{partner-catalog-tenant-id}}">
+			<audiences>
+				<audience>{{partner-catalog-audience}}</audience>
+			</audiences>
+			<required-claims>
+				<claim name="scp" match="all" separator=" ">
+					<value>Catalog.Read</value>
+				</claim>
+			</required-claims>
+		</validate-azure-ad-token>
+		<mock-response status-code="200" content-type="application/json" />
+	</inbound>
+	<!-- Control if and how the requests are forwarded to services  -->
+	<backend>
+		<base />
+	</backend>
+	<!-- Customize the responses -->
+	<outbound>
+		<base />
+	</outbound>
+	<!-- Handle exceptions and customize error responses  -->
+	<on-error>
+		<base />
+	</on-error>
+</policies>

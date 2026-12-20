@@ -5,3 +5,5 @@
 /apim-artifacts/apis/*
 !/apim-artifacts/apis/partner-catalog/
 .azure
+
+!/apim-artifacts/apis/partner-catalog;rev=2/
