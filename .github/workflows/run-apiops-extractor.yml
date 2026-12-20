@@ -21,11 +21,12 @@ on:
 
 permissions:
   id-token: write
-  contents: write
+  contents: read
   pull-requests: write
 
 jobs:
   extract:
+    if: ${{ inputs.ENVIRONMENT == 'dev' && inputs.CONFIGURATION_YAML_PATH == 'configuration.extractor.yaml' }}
     runs-on: ubuntu-latest
     environment: ${{ github.event.inputs.ENVIRONMENT }}
     env:
@@ -84,19 +85,48 @@ jobs:
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ env.APIM_RESOURCE_GROUP }} \
             --service-name ${{ env.APIM_SERVICE_NAME }} \
-            --output ./apim-artifacts \
+            --output "$RUNNER_TEMP/apim-extract" \
             --filter configuration.extractor.yaml \
-            --remove-stale
+            --no-transitive \
+            --remove-stale >"$RUNNER_TEMP/apim-extract.log" 2>&1
 
       - name: Upload artifacts
+        if: ${{ false }}
         uses: actions/upload-artifact@v4
         with:
           name: apim-artifacts
           path: ./apim-artifacts
           retention-days: 30
 
+      - name: Verify extracted DEV policy
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/apim-extract"
+          policy="$out/apis/partner-catalog;rev=2/operations/get-product/policy.xml"
+
+          if ! grep -Eq '^Total: [1-9][0-9]* resources extracted, 0 errors' "$RUNNER_TEMP/apim-extract.log"; then
+            echo "STOP: estrazione incompleta o con errori."
+            exit 1
+          fi
+
+          if [[ ! -f "$policy" ]] ||
+             ! grep -Fq '{{partner-catalog-tenant-id}}' "$policy" ||
+             ! grep -Fq '{{partner-catalog-audience}}' "$policy" ||
+             ! grep -Fq 'Catalog.Read' "$policy"; then
+            echo "STOP: policy rev 2 o riferimenti attesi mancanti."
+            exit 1
+          fi
+
+          if [[ -n "$(find "$out" -mindepth 1 -maxdepth 1 ! -name apis -print -quit)" ]]; then
+            echo "STOP: l'estrazione contiene elementi fuori da apis."
+            exit 1
+          fi
+
+          echo "OK: policy rev 2 verificata, nessun artefatto caricato."
+
   create-pull-request:
     needs: extract
+    if: ${{ false }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
