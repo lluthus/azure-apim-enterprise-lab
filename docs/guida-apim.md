@@ -1060,3 +1060,285 @@ Durante la review abbiamo notato che i tre JSON contenevano un campo `id` al liv
 
 **Verificato dopo il merge:** il [Publisher DEV della PR #16](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/50643351711) ha previsto quattro `PUT` e registrato un `PUT` effettivo sulla risorsa API della rev 3, con zero cancellazioni. Non è una prova di ripristino su una nuova istanza. Lo smoke test di rate limiting indicato sopra precede il merge.
 
+
+## 14. PoC separato — APIOps Toolkit legacy v6.0.1.1 → nuova APIOps CLI
+
+> **Attenzione:** in questa sezione parliamo esclusivamente del **vecchio APIOps Toolkit** (repository Azure/apiops archiviato, release v6.0.1.1), non della nuova CLI Node.js `@azure-tools/apiops-cli` usata nelle sezioni precedenti. Il Toolkit contiene due eseguibili distinti, Extractor e Publisher, invocabili localmente e dalle pipeline. Il PoC non modifica main né l'APIM del lab Partner Catalog.
+
+### 14.1 Obiettivo e perimetro
+
+Vogliamo riprodurre il flusso storico del corso: portale DEV → Extractor legacy → artefatti Git → Publisher legacy → smoke test. Poi trasferire la responsabilità di pubblicazione alla nuova CLI, sullo **stesso target** e sulla **stessa API**, confrontando artefatti e comportamento. I due strumenti possono coesistere nelle directory e nel branch del PoC, ma non devono essere due Publisher concorrenti. Nessun PROD richiesto in questa fase.
+
+| Elemento | Valore |
+|---|---|
+| Branch | `poc/apiops-toolkit-to-cli` |
+| Checkout nel Dev Container Linux | `/workspaces/azure-apim-enterprise-lab` |
+| Ambiente locale azd | `toolkit-dev` |
+| Resource group | `rg-apim-lab-toolkit-dev` |
+| Istanza | `apim-lluthus-toolkit-dev` |
+| Subscription / regione | Pagamento a consumo / Italy North |
+| API del PoC | `toolkit-demo`, suffisso `toolkit-demo`, GET `/ping` |
+| Artefatti versionati | `poc/toolkit-to-cli/artifacts/apis/toolkit-demo/` |
+| Release | [Azure/apiops v6.0.1.1](https://github.com/Azure/apiops/releases/tag/v6.0.1.1) |
+
+L'istanza parte dallo stesso Bicep del lab principale, con un ambiente azd diverso. Un branch Git isola i file, **non** le risorse Azure: per evitare interferenze usiamo un APIM e un resource group distinti. Le workflow CLI esistenti in `.github/workflows/run-apiops-extractor.yml` e `.github/workflows/run-apiops-publisher.yml` rimangono inalterate. I file sperimentali sono separati da `apim-artifacts/`.
+
+### 14.2 Provisioning e controllo del target
+
+Il 21 dicembre abbiamo creato l'ambiente azd dedicato e configurato localmente il nome dell'istanza e l'email publisher. Non inserire credenziali o valori sensibili in Git. I comandi del 22 dicembre, eseguiti nel terminale Bash del Dev Container, hanno verificato il resource group, l'assenza dell'istanza, il soft-delete e la disponibilità effettiva del nome.
+
+```bash
+# Verifica il branch e il working tree del checkout locale (sola lettura).
+git status --short --branch
+
+# Verifica l'esistenza del resource group nella sottoscrizione corretta (sola lettura).
+az group exists --name rg-apim-lab-toolkit-dev --subscription 'Pagamento a consumo'
+
+# Elenca le istanze nel resource group, soltanto nome e stato (sola lettura).
+az apim list -g rg-apim-lab-toolkit-dev \
+  --subscription 'Pagamento a consumo' \
+  --query '[].{Nome:name,Stato:provisioningState}' -o table
+
+# Controlla se il nome è ancora registrato tra i servizi eliminati (sola lettura).
+az apim deletedservice list --subscription 'Pagamento a consumo' \
+  --query "[?name=='apim-lluthus-toolkit-dev'].{Nome:name,Purge:properties.scheduledPurgeDate}" \
+  -o table
+
+# Verifica la disponibilità globale del nome; POST di controllo, non provisioning.
+az rest --method post \
+  --url "https://management.azure.com/subscriptions/$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)/providers/Microsoft.ApiManagement/checkNameAvailability?api-version=2024-05-01" \
+  --body '{"name":"apim-lluthus-toolkit-dev"}' \
+  --query nameAvailable -o tsv
+
+# Anteprima del provisioning: non modifica Azure.
+azd provision --preview -e toolkit-dev
+```
+
+**Risultati verificati 22/12:** RG esistente; elenco delle istanze vuoto; elenco soft-delete vuoto; disponibilità nome `true`. Il preview ha mostrato `Skip` per il RG e `Create` per il solo APIM Toolkit. Il provisioning standard ha però risposto `Skipped: Didn't find new changes`: lo stato salvato da azd non rifletteva necessariamente le risorse effettive dopo una rimozione avvenuta fuori da azd (infrastructure drift).
+ 
+```bash
+# Provisioning effettivo: modifica Azure e genera costi.
+azd provision -e toolkit-dev
+
+# Solo quando serve una nuova applicazione del Bicep nonostante lo stato salvato:
+# forza provisioning ignorando lo stato azd (modifica Azure e genera costi).
+azd provision --no-state -e toolkit-dev
+
+# Controllo dello stato reale tramite Azure CLI (sola lettura).
+az apim show -g rg-apim-lab-toolkit-dev -n apim-lluthus-toolkit-dev \
+  --subscription 'Pagamento a consumo' --query provisioningState -o tsv
+```
+
+L'opzione `--no-state` è documentata nella [reference ufficiale azd](https://learn.microsoft.com/en-us/azure/developer/azure-developer-cli/reference#azd-provision). È stata suggerita dopo lo skip; non abbiamo ricevuto il log finale del comando effettivamente riuscito. Azure ha confermato l'istanza pronta il 22/12 alle 23:13 CET; il 23/12 l'utente ha confermato che era attiva e funzionante. Non fare un nuovo provisioning se l'istanza è già attiva. Non effettuare purge automaticamente.
+
+### 14.3 Baseline portal-first: una API nostra, non l'Echo predefinita
+
+```bash
+# Elenca le API già presenti nell'APIM sperimentale (sola lettura).
+az apim api list -g rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev --subscription 'Pagamento a consumo' \
+  --query '[].{Nome:name,Path:path}' -o table
+
+# Ispeziona le operation di Echo (sola lettura).
+az apim api operation list -g rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev --api-id echo-api \
+  --subscription 'Pagamento a consumo' \
+  --query '[].{Metodo:method,Path:urlTemplate}' -o table
+```
+
+Il 23/12 era presente `echo-api` con suffisso `echo` e operation GET/POST/PUT/DELETE/HEAD su `/resource` e GET `/resource-cached`. Abbiamo scelto di lasciarla intatta: la migrazione deve dimostrare la gestione di una nostra configurazione, con una risposta deterministica senza backend esterno.
+
+Nel [portale Azure](https://learn.microsoft.com/en-us/azure/api-management/add-api-manually) dell'istanza Toolkit: **APIs → Add API → HTTP**. Display name `Toolkit Demo`, Name e URL suffix `toolkit-demo`, Web service URL vuoto, subscription key obbligatoria. In Design aggiungere operation `Ping`, nome `ping`, metodo GET, URL `/ping`. Queste azioni scrivono direttamente nell'APIM dedicato.
+
+Nell'editor XML dell'inbound della sola operation Ping, dopo `<base />`, aggiungere:
+
+```xml
+<return-response>
+    <set-status code="200" reason="OK" />
+    <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+    </set-header>
+    <set-body>{"status":"ok","message":"pong"}</set-body>
+</return-response>
+```
+
+`<base />` conserva l'ereditarietà delle policy. La [policy return-response](https://learn.microsoft.com/en-us/azure/api-management/return-response-policy) interrompe la pipeline prima del backend e restituisce il JSON dal gateway. Il portale ha mostrato un warning generico sulle graffe delle policy expression; il body è JSON letterale, non una expression. Abbiamo salvato e verificato tramite la tab Test di Ping: **200 OK con pong**, confermato dall'utente. Non modificare la sintassi solo per il warning se il test funziona.
+
+### 14.4 Scaricare e leggere i materiali del Toolkit legacy
+
+Eseguire i blocchi nel **medesimo terminale Bash del Dev Container**. `mktemp -d` crea una cartella temporanea nel filesystem Linux del container (normalmente sotto `/tmp`, salvo TMPDIR), non sul disco Temp di Windows né nel checkout di Git. La variabile `TOOLKIT_DIR` contiene il percorso; manterremo i binari e i log fuori dal repository.
+
+```bash
+# Crea la cartella temporanea isolata.
+TOOLKIT_DIR=$(mktemp -d)
+# Mostra il percorso fisico effettivo. Non contiene credenziali.
+echo "$TOOLKIT_DIR"
+
+# Scarica le definizioni delle pipeline dalla release ufficiale.
+curl -fL https://github.com/Azure/apiops/releases/download/v6.0.1.1/Github.zip \
+  -o "$TOOLKIT_DIR/Github.zip"
+
+# Elenca il contenuto dello ZIP senza estrarlo.
+unzip -l "$TOOLKIT_DIR/Github.zip"
+unzip -Z1 "$TOOLKIT_DIR/Github.zip"
+
+# Estrae i file YAML nella cartella temporanea, non nel repository.
+unzip -q "$TOOLKIT_DIR/Github.zip" -d "$TOOLKIT_DIR"
+
+# Apre l'Extractor originale in VS Code per esaminarlo.
+code "$TOOLKIT_DIR/.github/workflows/run-extractor.yaml"
+
+# Dalla root del repo: elenca le workflow della nostra copia locale.
+ls .github/workflows
+```
+
+Verificato: ZIP contiene `.github/workflows/run-extractor.yaml`, `run-publisher.yaml` e `run-publisher-with-env.yaml`. Sono ricette GitHub Actions, non programmi compilati. Il [file legacy di riferimento](https://github.com/Azure/apiops/blob/v6.0.1.1/tools/github_workflows/run-extractor.yaml) scarica un eseguibile, usa variabili Azure e prevede upload degli artefatti seguito dalla creazione di una PR. La pipeline storica prevede anche un client secret. Noi non lo introdurremo: nel successivo adattamento GitHub Actions vogliamo mantenere OIDC, con identità e permessi specifici per Toolkit DEV. **Non abbiamo copiato queste tre workflow nel repo, né eseguito Actions legacy.**
+
+### 14.5 Eseguire l'Extractor v6 in locale
+
+Separare il binario dalla pipeline aiuta a isolare problemi del programma da quelli di GitHub Actions/OIDC. L'Extractor legge Azure tramite ARM e produce file; non modifica APIM.
+
+```bash
+# Scarica il binario Linux x64 corrispondente alla medesima release.
+curl -fL https://github.com/Azure/apiops/releases/download/v6.0.1.1/extractor-linux-x64.zip \
+  -o "$TOOLKIT_DIR/extractor.zip"
+
+# Estrae il programma in una sottocartella temporanea e verifica i file.
+unzip -q "$TOOLKIT_DIR/extractor.zip" -d "$TOOLKIT_DIR/extractor"
+ls "$TOOLKIT_DIR/extractor"
+
+# Crea un filtro V6 temporaneo, non quello del lab CLI.
+cat > "$TOOLKIT_DIR/configuration.extractor.yaml" <<'EOF'
+apiNames:
+  - toolkit-demo
+EOF
+# Controlla il contenuto.
+cat "$TOOLKIT_DIR/configuration.extractor.yaml"
+
+# Abilita l'esecuzione del programma nel container Linux.
+chmod +x "$TOOLKIT_DIR/extractor/extractor"
+
+# Le variabili passate qui valgono per il solo processo.
+# Determinano subscription, RG, APIM, output, filtro e formato della specifica.
+# Il programma usa DefaultAzureCredential (compresa la sessione Azure CLI).
+# Scrive stdout e stderr in un log temporaneo; non incollare il log in chat.
+AZURE_SUBSCRIPTION_ID=$(az account show --subscription 'Pagamento a consumo' --query id -o tsv) \
+AZURE_RESOURCE_GROUP_NAME=rg-apim-lab-toolkit-dev \
+API_MANAGEMENT_SERVICE_NAME=apim-lluthus-toolkit-dev \
+API_MANAGEMENT_SERVICE_OUTPUT_FOLDER_PATH="$TOOLKIT_DIR/artifacts" \
+CONFIGURATION_YAML_PATH="$TOOLKIT_DIR/configuration.extractor.yaml" \
+API_SPECIFICATION_FORMAT=OpenAPIV3Yaml \
+  "$TOOLKIT_DIR/extractor/extractor" > "$TOOLKIT_DIR/extract.log" 2>&1
+
+# Legge immediatamente il codice di uscita dell'ultimo comando.
+echo "Exit code: $?"
+```
+
+La [configurazione ufficiale v6.0.1.1](https://github.com/Azure/apiops/blob/v6.0.1.1/configuration.extractor.yaml) usa `apiNames` (non `apis` della nuova CLI). Questo filtro non implica che vengano esclusi automaticamente tutti gli altri tipi di risorse. Verificato: il programma è riuscito con l'autenticazione locale.
+
+```bash
+# Elenca i tipi di artefatti e le API estratte, senza mostrare contenuti.
+ls "$TOOLKIT_DIR/artifacts"
+ls "$TOOLKIT_DIR/artifacts/apis"
+
+# Stampa i nomi relativi dei file della nostra API.
+find "$TOOLKIT_DIR/artifacts/apis/toolkit-demo" -type f -printf '%P\n'
+
+# Controlla che l'operazione esportata contenga proprio il valore atteso.
+if grep -Fq '"message":"pong"' "$TOOLKIT_DIR/artifacts/apis/toolkit-demo/operations/ping/policy.xml"; then
+  echo 'OK: mock response estratta'
+else
+  echo 'STOP: mock response non trovata'
+fi
+
+# Alternativa visuale: apre la policy estratta in /tmp, non quella di Git.
+code "$TOOLKIT_DIR/artifacts/apis/toolkit-demo/operations/ping/policy.xml"
+
+# Controlla se apiInformation.json ha il campo id al livello radice,
+# senza mostrare alcun identificativo.
+jq 'has("id")' "$TOOLKIT_DIR/artifacts/apis/toolkit-demo/apiInformation.json"
+
+# Cerca riferimenti ARM: stampa solo i nomi dei file corrispondenti.
+# Un exit code 1 significa nessun match; 2 indica un errore, non un PASS.
+grep -rilE '/subscriptions/[0-9a-f-]{36}/' "$TOOLKIT_DIR/artifacts/apis/toolkit-demo"
+```
+
+**Risultati osservati**: directory `apis`, `groups`, `products`, `subscriptions` e `policy.xml` globale; sotto `apis` solo `toolkit-demo`, niente Echo. La nostra API contiene quattro file: `apiInformation.json`, `specification.yaml`, `policy.xml` e `operations/ping/policy.xml`. Il controllo della risposta ha restituito OK, `jq` ha restituito `false` e la ricerca dei riferimenti ARM non ha stampato nulla. Questo non è una scansione completa dei segreti: il repo è pubblico, e per API reali servono controlli specifici aggiuntivi. Non versionare mai i gruppi, prodotti, subscription e policy globali estratti incidentalmente per questo PoC. L'Extractor aveva restituito successo, ma abbiamo verificato anche **contenuto e scope**, non soltanto l'exit code.
+
+### 14.6 Versionare soltanto la baseline della nostra API
+
+Dalla root del repo nel Dev Container, non da `/tmp`. Copiamo solo la directory API controllata; il resto rimane temporaneo. La copia `cp -Rn` non sovrascrive i file esistenti: se la directory esiste già, fermarsi e confrontarla prima di ripetere l'operazione.
+
+```bash
+# Crea il percorso sperimentale, separato da apim-artifacts.
+mkdir -p poc/toolkit-to-cli/artifacts/apis
+# Copia esclusivamente l'API del PoC.
+cp -Rn "$TOOLKIT_DIR/artifacts/apis/toolkit-demo" poc/toolkit-to-cli/artifacts/apis/
+# Verifica branch e file modificati (sola lettura).
+git status --short --branch
+# Stage solo dei quattro file, non git add .
+git add -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo
+# Esamina i file in staging prima del commit.
+git diff --cached --stat
+# Salva il checkpoint locale.
+git commit -m "chore(apiops): capture Toolkit v6.0.1.1 baseline"
+# Pubblica sul branch dedicato; non su main.
+git push origin poc/apiops-toolkit-to-cli
+```
+
+Verificato: dopo la copia `git status` mostrava solo `?? poc/`; il commit e push sono stati confermati. [Policy baseline su GitHub](https://github.com/lluthus/azure-apim-enterprise-lab/blob/poc/apiops-toolkit-to-cli/poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml). La workflow Publisher CLI preesistente ha trigger push automatico vincolato a main e a percorsi del lab Partner Catalog: quel push del PoC non lo attiva. Non lanciare manualmente le workflow CLI preesistenti verso gli ambienti del lab principale.
+
+### 14.7 Publisher legacy: cambiare una sola policy, pubblicare il commit
+
+Scarichiamo il secondo eseguibile; è distinto dall'Extractor e fa il percorso inverso (Git → Azure). Il binario resta in `/tmp` del container.
+
+```bash
+# Scarica e rende eseguibile il Publisher della stessa release.
+curl -fL https://github.com/Azure/apiops/releases/download/v6.0.1.1/publisher-linux-x64.zip \
+  -o "$TOOLKIT_DIR/publisher.zip"
+unzip -q "$TOOLKIT_DIR/publisher.zip" -d "$TOOLKIT_DIR/publisher"
+chmod +x "$TOOLKIT_DIR/publisher/publisher"
+
+# Apre la policy nel checkout Git, non quella nella directory temporanea.
+code poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml
+```
+
+Cambiare soltanto il messaggio JSON da `pong` a `pong-toolkit`. Questo rende osservabile il publish effettivo: un semplice exit code 0 non dimostra da solo che il gateway abbia recepito la modifica.
+
+```bash
+# Controlla che sia cambiata solo la riga del messaggio; non modifica Azure.
+git diff -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml
+# Stage, commit e push della sola policy.
+git add -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml
+git commit -m "feat(apiops): change ping response with Toolkit"
+git push origin poc/apiops-toolkit-to-cli
+```
+
+**Verificato:** l'utente ha confermato il diff atteso e il push del commit. Il comando seguente è stato fornito, ma al momento della stesura non abbiamo ancora ricevuto l'esito del Publisher e lo smoke test.
+
+```bash
+# Seleziona il commit ESATTO che ha modificato la policy, anche se HEAD
+# è avanzato successivamente per un commit di sola documentazione.
+POLICY_COMMIT=$(git log -1 --format=%H -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml)
+# Prima di pubblicare: verifica nome e file cambiati, nessuna cancellazione.
+git show --stat --oneline "$POLICY_COMMIT"
+
+# PUBLISH EFFETTIVO: modifica Azure. Ricontrollare il target e il commit.
+# env -u rimuove un eventuale CONFIGURATION_YAML_PATH ereditato.
+# Il path assoluto (PWD è la root del repo) è il solo albero artefatti del PoC.
+# COMMIT_ID circoscrive la pubblicazione alle differenze del commit;
+# nel Toolkit legacy anche cancellazioni/override possono influire sul target.
+env -u CONFIGURATION_YAML_PATH \
+  AZURE_SUBSCRIPTION_ID="$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  AZURE_RESOURCE_GROUP_NAME=rg-apim-lab-toolkit-dev \
+  API_MANAGEMENT_SERVICE_NAME=apim-lluthus-toolkit-dev \
+  API_MANAGEMENT_SERVICE_OUTPUT_FOLDER_PATH="$PWD/poc/toolkit-to-cli/artifacts" \
+  COMMIT_ID="$POLICY_COMMIT" \
+  "$TOOLKIT_DIR/publisher/publisher" > "$TOOLKIT_DIR/publish.log" 2>&1
+# Stampa l'exit code del Publisher, senza condividere log grezzi.
+echo "Exit code: $?"
+```
+
+Il comando discusso originariamente usava `COMMIT_ID="$(git rev-parse HEAD)"` immediatamente dopo il commit della policy; questo è corretto solo se HEAD è ancora quel commit. La versione documentata identifica il commit della policy per non confonderlo con un successivo aggiornamento della guida. Fare attenzione a non usare un commit con rimozioni o modifiche fuori scope. Per il [Publisher v6.0.1.1](https://github.com/Azure/apiops/blob/v6.0.1.1/docs/apiops/3-apimTools/apiops-2-2-tools-publisher.md), se COMMIT_ID non è impostato vengono applicati tutti gli artefatti presenti nella directory, mentre con COMMIT_ID si considerano i cambiamenti e gli eventuali override. Non presumere che abbia un dry-run equivalente a quello della nuova CLI.
+
+**Da concludere:** confermare il risultato del Publisher legacy, provare `GET /toolkit-demo/ping` nella tab Test di APIM e aspettarsi 200 con `{"status":"ok","message":"pong-toolkit"}`. Verificare che Echo resti intatta. Solo allora fissare il checkpoint legacy, confrontare con la CLI (dry-run e smoke test sullo stesso target); poi pipeline con OIDC dedicato, trigger controllato, nessun writer concorrente, upload/PR solo dopo controllo degli artefatti. Non considerare la migrazione completata prima di queste prove.
