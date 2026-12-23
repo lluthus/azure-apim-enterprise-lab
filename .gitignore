@@ -9,3 +9,5 @@
 !/apim-artifacts/apis/partner-catalog;rev=2/
 
 !/apim-artifacts/apis/partner-catalog;rev=3/
+
+/node_modules/
