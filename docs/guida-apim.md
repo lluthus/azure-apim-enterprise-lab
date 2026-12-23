@@ -1341,4 +1341,150 @@ echo "Exit code: $?"
 
 Il comando discusso originariamente usava `COMMIT_ID="$(git rev-parse HEAD)"` immediatamente dopo il commit della policy; questo è corretto solo se HEAD è ancora quel commit. La versione documentata identifica il commit della policy per non confonderlo con un successivo aggiornamento della guida. Fare attenzione a non usare un commit con rimozioni o modifiche fuori scope. Per il [Publisher v6.0.1.1](https://github.com/Azure/apiops/blob/v6.0.1.1/docs/apiops/3-apimTools/apiops-2-2-tools-publisher.md), se COMMIT_ID non è impostato vengono applicati tutti gli artefatti presenti nella directory, mentre con COMMIT_ID si considerano i cambiamenti e gli eventuali override. Non presumere che abbia un dry-run equivalente a quello della nuova CLI.
 
-**Da concludere:** confermare il risultato del Publisher legacy, provare `GET /toolkit-demo/ping` nella tab Test di APIM e aspettarsi 200 con `{"status":"ok","message":"pong-toolkit"}`. Verificare che Echo resti intatta. Solo allora fissare il checkpoint legacy, confrontare con la CLI (dry-run e smoke test sullo stesso target); poi pipeline con OIDC dedicato, trigger controllato, nessun writer concorrente, upload/PR solo dopo controllo degli artefatti. Non considerare la migrazione completata prima di queste prove.
+
+**Risultati confermati il 23/12:** Publisher legacy incrementale terminato con exit code 0; nel portale Ping ha restituito HTTP 200 e `pong-toolkit`. Controllo dell'inventario sul solo Toolkit DEV confermato dall'utente. Non abbiamo usato un secondo APIM né il publisher CLI del lab principale.
+
+```bash
+# Verifica che le due API siano ancora presenti, senza modificare Azure.
+az apim api list -g rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --subscription 'Pagamento a consumo' --query '[].name' -o tsv
+
+# Individua il commit esatto della policy legacy; HEAD potrebbe includere altri commit.
+POLICY_COMMIT=$(git log -1 --format=%H -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml)
+# Fissa la baseline con un tag annotato e pubblicalo su GitHub.
+git tag -a poc-toolkit-v6.0.1.1-baseline "$POLICY_COMMIT" -m "Toolkit legacy verified"
+git push origin refs/tags/poc-toolkit-v6.0.1.1-baseline
+```
+
+[Tag legacy](https://github.com/lluthus/azure-apim-enterprise-lab/tree/poc-toolkit-v6.0.1.1-baseline) creato e push riuscito (il credential helper gh ha mostrato un warning per un eseguibile mancante, ma Git ha confermato la creazione remota del tag). Il tag fissa il commit degli artefatti, non lo stato live di Azure. Non pubblicare in automatico dal tag.
+
+### 14.8 Migrazione locale — nuova APIOps CLI 1.0.5
+
+**Da qui in poi cambiamo strumento**, non target: zona sperimentale sempre `poc/toolkit-to-cli/artifacts`, APIM sempre Toolkit DEV. La [guida ufficiale alla migrazione](https://github.com/Azure/apiops-cli/blob/main/docs/guides/migration-from-v1.md) suggerisce una prova di compatibilità sullo stesso albero di artefatti con `--dry-run`. Nota: quella guida afferma che la pubblicazione incrementale non è disponibile nel Toolkit; la documentazione della specifica release legacy v6.0.1.1 descrive invece `COMMIT_ID`, e noi l'abbiamo usato con successo. La differenza importante verificata nel nostro lab è l'interfaccia CLI e il dry-run, non l'invenzione della pubblicazione incrementale.
+
+Dalla root del checkout nel Dev Container:
+
+```bash
+# Verifica la versione installata (inizialmente ha restituito empty).
+npm ls @azure-tools/apiops-cli --depth=0
+# Legge i metadati dal registry npm, senza installare nulla.
+npm view @azure-tools/apiops-cli version
+# Prima di recepire il commit della guida remota, verifica che il working tree sia pulito.
+git status --short --branch
+# Aggiorna il branch in fast-forward, senza merge né modifica ad Azure.
+git pull --ff-only origin poc/apiops-toolkit-to-cli
+
+# Rende persistente nel branch il filtro Toolkit creato in /tmp.
+cp -n "$TOOLKIT_DIR/configuration.extractor.yaml" poc/toolkit-to-cli/configuration.extractor.toolkit.yaml
+# Mostra il filtro storico con apiNames.
+cat poc/toolkit-to-cli/configuration.extractor.toolkit.yaml
+```
+
+Il registry ha restituito 1.0.5. Inizialmente avevamo provato un secondo progetto npm nella directory del PoC; **l'abbiamo annullato** perché il branch Git è già dedicato ed è più semplice riutilizzare il package.json della root. Dopo aver verificato con `git status --short --untracked-files=all -- poc/toolkit-to-cli` e `ls -la poc/toolkit-to-cli` che erano tutti file nuovi dell'installazione separata, abbiamo rimosso solo `poc/toolkit-to-cli/node_modules`, `package.json`, `package-lock.json` e `.gitignore` di quella sottodirectory, preservando il filtro e gli artefatti. Non ripetere questa rimozione senza verificare prima il contenuto e lo stato Git.
+
+```bash
+# Nel checkout root, esclude node_modules da Git (aggiungere una sola volta).
+printf '\n/node_modules/\n' >> .gitignore
+# Installa esattamente la versione della CLI nel package.json esistente;
+# genera o aggiorna il lockfile e installa le dipendenze in node_modules.
+npm install --save-exact @azure-tools/apiops-cli@1.0.5
+# Verifica la versione realmente installata.
+npm ls @azure-tools/apiops-cli --depth=0
+```
+
+Versioniamo package.json e package-lock.json, non node_modules. La nuova CLI è locale; i comandi usano `npx --no-install` così non scaricano una nuova versione. Il package.json di main non viene modificato dal branch del PoC.
+
+### 14.9 Compatibilità e cutover sullo stesso target
+
+```bash
+# La sorgente è ancora l'albero artefatti del Toolkit; nessuna rigenerazione.
+# Anteprima in sola lettura (non modificare Azure); no --delete-unmatched.
+npx --no-install apiops publish \
+  --subscription-id "$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  --resource-group rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --source ./poc/toolkit-to-cli/artifacts \
+  --dry-run
+```
+
+**Risultato verificato:** quattro PUT: Api/toolkit-demo, ApiPolicy/toolkit-demo, ApiOperation/toolkit-demo/ping, ApiOperationPolicy/toolkit-demo/ping. 0 patch, 0 delete, 0 skip, 3.1 secondi. Nessun piano su Echo. Questo dimostra che la CLI interpreta i quattro file originali Toolkit.
+
+```bash
+# Applicazione effettiva del piano: modifica Azure, stesso target e stessi artefatti.
+npx --no-install apiops publish \
+  --subscription-id "$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  --resource-group rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --source ./poc/toolkit-to-cli/artifacts
+```
+
+Pubblicazione effettuata e test nel portale eseguito dall'utente. Il risultato atteso era 200 e pong-toolkit; l'utente ha risposto fatto, senza incollare il corpo della risposta intermedia. Il test successivo con pong-cli è invece confermato esplicitamente.
+
+**Passaggio di responsabilità:** da questo punto usiamo solo il Publisher CLI sul target. Il Toolkit resta disponibile come riferimento storico; non lanciamo due writer concorrenti.
+
+```bash
+# Apre la policy nel repo: modificare esclusivamente pong-toolkit in pong-cli.
+code poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml
+# Controlla il working tree.
+git status --short
+
+# Commit separato del tooling e del filtro storico.
+git add -- .gitignore package.json package-lock.json \
+  poc/toolkit-to-cli/configuration.extractor.toolkit.yaml
+git commit -m "chore(apiops): pin CLI version and preserve Toolkit filter"
+
+# Commit della sola policy, per rendere precisa l'operazione incrementale.
+git add -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml
+git commit -m "feat(apiops): manage ping response with CLI"
+
+# Verifica che l'ultimo commit abbia solo la modifica alla policy.
+git show --stat --oneline HEAD
+```
+
+Come per il Toolkit, scegliere il commit esatto della policy; all'epoca del test era HEAD. A distanza di tempo non usare HEAD se sono stati aggiunti altri commit, per esempio documentazione. La forma seguente seleziona il commit per path.
+
+```bash
+# Individua il commit della policy e controlla che sia quello voluto.
+POLICY_COMMIT=$(git log -1 --format=%H -- poc/toolkit-to-cli/artifacts/apis/toolkit-demo/operations/ping/policy.xml)
+git show --stat --oneline "$POLICY_COMMIT"
+
+# Dry-run incrementale: sola lettura e nessuna cancellazione desiderata.
+npx --no-install apiops publish \
+  --subscription-id "$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  --resource-group rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --source ./poc/toolkit-to-cli/artifacts \
+  --commit-id "$POLICY_COMMIT" --dry-run
+```
+
+**Piano incrementale verificato:** un solo PUT ApiOperationPolicy/toolkit-demo/ping (2.6 s). Nessuna altra azione riportata.
+
+```bash
+# Publish effettivo del commit della policy (modifica il solo Toolkit DEV).
+npx --no-install apiops publish \
+  --subscription-id "$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  --resource-group rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --source ./poc/toolkit-to-cli/artifacts \
+  --commit-id "$POLICY_COMMIT"
+# Dopo lo smoke test, pubblica i commit sul solo branch sperimentale.
+git push origin poc/apiops-toolkit-to-cli
+```
+
+**Esito esplicito 23/12:** dal portale Test → Ping l'utente ha ottenuto `pong-cli`. Push confermato. Cutover locale riuscito: la CLI ha letto, ripubblicato e modificato una configurazione originariamente esportata dal Toolkit, senza cambiare istanza o formato di quelle quattro risorse.
+
+### 14.10 Punto di ripartenza
+
+Il confronto locale del Publisher è concluso. Restano da verificare l'Extractor CLI e le pipeline (OIDC/branch/environment/trigger, artefatti verificati prima dell'upload, PR e un solo writer attivo). Non dichiarare completato il flusso GitHub Actions. Il filtro Toolkit è già versionato; la copia filtro della nuova CLI è stata proposta ma non confermata, quindi verificare prima se esiste:
+
+```bash
+# PROPOSTO, NON ANCORA VERIFICATO: dalla root, crea filtro CLI separato
+# basato sul filtro collaudato del lab, modificando soltanto l'API.
+sed 's/partner-catalog/toolkit-demo/' configuration.extractor.yaml \
+  > poc/toolkit-to-cli/configuration.extractor.cli.yaml
+# Controlla il contenuto e le esclusioni prima di usarlo.
+cat poc/toolkit-to-cli/configuration.extractor.cli.yaml
+```
+
+Prossimo test: estrarre con CLI 1.0.5, filtro dedicato e `--no-transitive` in una cartella temporanea diversa da quella legacy; confrontare il perimetro e i file (in particolare la policy `pong-cli`). Se l'RG è stato rimosso per contenere i costi, verificare prima lo stato reale, il nome e il preview del Bicep; ripristinare la configurazione dal repo solo dopo verifica del target. Nessuna cancellazione effettuata da questa guida.
