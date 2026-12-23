@@ -13,7 +13,7 @@
 			<set-header name="Content-Type" exists-action="override">
 				<value>application/json</value>
 			</set-header>
-			<set-body>{"status":"ok","message":"pong"}</set-body>
+			<set-body>{"status":"ok","message":"pong-toolkit"}</set-body>
 		</return-response>
 	</inbound>
 	<!-- Control if and how the requests are forwarded to services  -->
