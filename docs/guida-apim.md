@@ -1474,17 +1474,153 @@ git push origin poc/apiops-toolkit-to-cli
 
 **Esito esplicito 23/12:** dal portale Test → Ping l'utente ha ottenuto `pong-cli`. Push confermato. Cutover locale riuscito: la CLI ha letto, ripubblicato e modificato una configurazione originariamente esportata dal Toolkit, senza cambiare istanza o formato di quelle quattro risorse.
 
-### 14.10 Punto di ripartenza
+### 14.10 Confronto locale degli Extractor sullo stesso stato live (28/12/2026)
 
-Il confronto locale del Publisher è concluso. Restano da verificare l'Extractor CLI e le pipeline (OIDC/branch/environment/trigger, artefatti verificati prima dell'upload, PR e un solo writer attivo). Non dichiarare completato il flusso GitHub Actions. Il filtro Toolkit è già versionato; la copia filtro della nuova CLI è stata proposta ma non confermata, quindi verificare prima se esiste:
+Il 28 dicembre l'utente ha confermato che Toolkit DEV è ancora attivo. Dal terminale Bash del Dev Container, nella root `/workspaces/azure-apim-enterprise-lab`, abbiamo verificato il branch `poc/apiops-toolkit-to-cli` e lo stato `Succeeded`:
 
 ```bash
-# PROPOSTO, NON ANCORA VERIFICATO: dalla root, crea filtro CLI separato
-# basato sul filtro collaudato del lab, modificando soltanto l'API.
-sed 's/partner-catalog/toolkit-demo/' configuration.extractor.yaml \
-  > poc/toolkit-to-cli/configuration.extractor.cli.yaml
-# Controlla il contenuto e le esclusioni prima di usarlo.
-cat poc/toolkit-to-cli/configuration.extractor.cli.yaml
+# Controlla branch e working tree, senza scrivere su Azure.
+git status -sb
+# Controlla il provisioning state del solo Toolkit DEV.
+az apim show -g rg-apim-lab-toolkit-dev -n apim-lluthus-toolkit-dev \
+  --subscription 'Pagamento a consumo' --query provisioningState -o tsv
+# Se il working tree è pulito, recupera i commit della guida già pubblicati.
+git pull --ff-only
+# Controlla la versione locale della CLI fissata nel package.json.
+npm ls @azure-tools/apiops-cli --depth=0
 ```
 
-Prossimo test: estrarre con CLI 1.0.5, filtro dedicato e `--no-transitive` in una cartella temporanea diversa da quella legacy; confrontare il perimetro e i file (in particolare la policy `pong-cli`). Se l'RG è stato rimosso per contenere i costi, verificare prima lo stato reale, il nome e il preview del Bicep; ripristinare la configurazione dal repo solo dopo verifica del target. Nessuna cancellazione effettuata da questa guida.
+**Obiettivo:** confrontare Toolkit .NET v6.0.1.1 e CLI TypeScript/Node.js 1.0.5 senza ripubblicare o modificare la configurazione live. Entrambi leggono lo stesso stato attuale (`pong-cli`), non il tag storico `pong-toolkit`. Confrontare il tag storico con una nuova estrazione confonderebbe la modifica funzionale intenzionale con le differenze degli strumenti.
+
+#### Filtro dedicato CLI
+
+```bash
+# Controlla i file già presenti; non sovrascrivere un filtro esistente.
+ls -1 poc/toolkit-to-cli
+# Se il filtro CLI non esiste, copia tutte le esclusioni del filtro root,
+# cambiando soltanto il nome dell'API. Il Toolkit legacy usa apiNames.
+sed 's/partner-catalog/toolkit-demo/' configuration.extractor.yaml \
+  > poc/toolkit-to-cli/configuration.extractor.cli.yaml
+# Verifica il contenuto della nuova configurazione, prima di usarla.
+cat poc/toolkit-to-cli/configuration.extractor.cli.yaml
+# Controlla che l'unica differenza sia il selettore dell'API.
+diff -u configuration.extractor.yaml poc/toolkit-to-cli/configuration.extractor.cli.yaml
+```
+
+Con la CLI v1.0.5 un tipo omesso dal filtro significa includere tutto di quel tipo; `[]` significa non includere alcun elemento. `--no-transitive` disabilita separatamente l'inclusione delle dipendenze. Manteniamo quindi tutte le esclusioni esplicite. [Riferimento ufficiale della versione utilizzata](https://github.com/Azure/apiops-cli/blob/v1.0.5/docs/commands/extract.md#filter-configuration).
+
+#### Estrarre con entrambi gli strumenti
+
+Le due directory temporanee sono fisicamente sotto `/tmp` del container Linux, non nel repository, non nella cartella Temp di Windows. Le estrazioni sono in sola lettura rispetto ad Azure; i programmi scrivono soltanto i file locali nelle nuove directory. Non pubblicare né copiare gli export completi in Git.
+
+```bash
+# Crea una directory nuova per la CLI.
+CLI_DIR=$(mktemp -d /tmp/apiops-cli.XXXXXX)
+# Usa la CLI già installata, filtro esplicito, niente dipendenze transitive;
+# scrive stdout e stderr in un log locale, fuori dal repository.
+npx --no-install apiops extract \
+  --subscription-id "$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  --resource-group rg-apim-lab-toolkit-dev \
+  --service-name apim-lluthus-toolkit-dev \
+  --filter poc/toolkit-to-cli/configuration.extractor.cli.yaml \
+  --output "$CLI_DIR/artifacts" --no-transitive > "$CLI_DIR/extract.log" 2>&1
+# Verifica subito il codice di uscita del comando precedente.
+printf 'Exit code: %s\n' "$?"
+# Elenca i file senza mostrarne il contenuto.
+find "$CLI_DIR/artifacts" -type f -printf '%P\n' | sort
+# Verifica che la risposta attuale sia stata estratta.
+grep -Fq 'pong-cli' "$CLI_DIR/artifacts/apis/toolkit-demo/operations/ping/policy.xml" \
+  && echo 'OK: pong-cli estratto'
+```
+
+Risultato: exit code 0; controllo confermato dall'utente.
+
+```bash
+# Cerca l'eseguibile legacy già scaricato il 23/12, senza scaricarlo di nuovo.
+find /tmp -maxdepth 3 -type f -path '*/extractor/extractor' -print 2>/dev/null
+# Usa il percorso trovato (esempio della sessione; può cambiare).
+LEGACY_EXTRACTOR=/tmp/tmp.clCXmE59Qe/extractor/extractor
+# Crea una directory fresca e separata per il Toolkit.
+LEGACY_DIR=$(mktemp -d /tmp/apiops-toolkit.XXXXXX)
+# L'eseguibile .NET precompilato usa variabili d'ambiente per configurarsi.
+# Il filtro Toolkit versionato sceglie toolkit-demo tramite apiNames.
+env \
+  AZURE_SUBSCRIPTION_ID="$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)" \
+  AZURE_RESOURCE_GROUP_NAME=rg-apim-lab-toolkit-dev \
+  API_MANAGEMENT_SERVICE_NAME=apim-lluthus-toolkit-dev \
+  API_MANAGEMENT_SERVICE_OUTPUT_FOLDER_PATH="$LEGACY_DIR/artifacts" \
+  CONFIGURATION_YAML_PATH="$PWD/poc/toolkit-to-cli/configuration.extractor.toolkit.yaml" \
+  API_SPECIFICATION_FORMAT=OpenAPIV3Yaml \
+  "$LEGACY_EXTRACTOR" > "$LEGACY_DIR/extract.log" 2>&1
+# Controlla subito se l'estrazione è riuscita.
+printf 'Exit code: %s\n' "$?"
+```
+
+Risultato legacy: exit code 0. Se l'eseguibile non esiste più, riutilizzare la procedura di download della release ufficiale §14.5, non un binario casuale. Non modificare la configurazione live tra le due estrazioni.
+
+#### Confronto del perimetro e dei file
+
+```bash
+# Elenca solo le categorie di risorse estratte.
+echo 'Legacy Toolkit:'
+ls -1 "$LEGACY_DIR/artifacts"
+echo 'New CLI:'
+ls -1 "$CLI_DIR/artifacts"
+# Elenca i file relativi della sola API, per confrontarne la struttura.
+echo 'Legacy:'
+find "$LEGACY_DIR/artifacts/apis/toolkit-demo" -type f -printf '%P\n' | sort
+echo 'CLI:'
+find "$CLI_DIR/artifacts/apis/toolkit-demo" -type f -printf '%P\n' | sort
+```
+
+| Risultato osservato | Toolkit v6.0.1.1 | CLI 1.0.5 |
+|---|---|---|
+| Categorie esportate | apis, groups, policy.xml, products, subscriptions | apis |
+| File sotto toolkit-demo | 4 | 5 |
+| File comuni | apiInformation.json, specification.yaml, policy.xml, operations/ping/policy.xml | gli stessi |
+| File aggiuntivo | — | operations/ping/operationInformation.json |
+
+Questo risultato riguarda i filtri che abbiamo usato: il filtro legacy seleziona l'API ma in questa prova esporta anche altre categorie; il filtro CLI consente di restringere esplicitamente il perimetro. Il file aggiuntivo della CLI rappresenta separatamente i metadata dell'operazione.
+
+```bash
+# Controlla metodo e route dai metadata della nuova CLI.
+jq '.properties | {method, urlTemplate}' \
+  "$CLI_DIR/artifacts/apis/toolkit-demo/operations/ping/operationInformation.json"
+# Confronta la policy Ping, ignorando solo CR alla fine delle righe.
+diff --strip-trailing-cr -u \
+  "$LEGACY_DIR/artifacts/apis/toolkit-demo/operations/ping/policy.xml" \
+  "$CLI_DIR/artifacts/apis/toolkit-demo/operations/ping/policy.xml"
+# Exit code 0: identici dopo la normalizzazione delle terminazioni di riga.
+printf 'Exit code: %s\n' "$?"
+# Confronta la policy API-level.
+diff --strip-trailing-cr -q "$LEGACY_DIR/artifacts/apis/toolkit-demo/policy.xml" "$CLI_DIR/artifacts/apis/toolkit-demo/policy.xml"
+printf 'Exit code: %s\n' "$?"
+# Confronta il contratto OpenAPI.
+diff --strip-trailing-cr -q "$LEGACY_DIR/artifacts/apis/toolkit-demo/specification.yaml" "$CLI_DIR/artifacts/apis/toolkit-demo/specification.yaml"
+printf 'Exit code: %s\n' "$?"
+# Mostra solo le proprietà essenziali, non tutti i metadata ambientali.
+echo 'Legacy:'
+jq '.properties | {path, protocols, subscriptionRequired}' "$LEGACY_DIR/artifacts/apis/toolkit-demo/apiInformation.json"
+echo 'CLI:'
+jq '.properties | {path, protocols, subscriptionRequired}' "$CLI_DIR/artifacts/apis/toolkit-demo/apiInformation.json"
+```
+
+**Evidenze verificate:** GET /ping; differenza iniziale nella policy Ping limitata alle terminazioni di riga, exit code 0 con `--strip-trailing-cr`. Anche policy API-level e specification.yaml hanno restituito 0 con tale opzione. Metadata selezionati identici: path toolkit-demo, protocols [https], subscriptionRequired true. Abbiamo confrontato i contenuti comuni e i campi essenziali, non tutti i metadata né tutte le API possibili. Nessuna prova di parità universale, nessun nuovo Publisher eseguito. Il tag legacy e gli artefatti versionati rimangono il riferimento del cutover.
+
+```bash
+# Versiona solo il filtro CLI controllato, non gli export temporanei.
+git add -- poc/toolkit-to-cli/configuration.extractor.cli.yaml
+git commit -m "chore(apiops): add CLI extractor filter for Toolkit PoC" -- poc/toolkit-to-cli/configuration.extractor.cli.yaml
+# Pubblica sul branch sperimentale, senza toccare main.
+git push origin poc/apiops-toolkit-to-cli
+```
+
+Filtro CLI presente sul branch remoto e verificato. Nessun identificativo reale o log grezzo aggiunto. Entrambi i filtri sono ora versionati.
+
+### 14.11 Prossimo step — integrazione GitHub Actions isolata (non ancora eseguita)
+
+Il confronto Publisher ed Extractor locale è concluso. Le workflow ereditate dal lab principale puntano al DEV originale e non diventano isolate selezionando semplicemente il branch. Non avviarle verso il target sbagliato. Predisporre un environment dedicato Toolkit DEV, una federazione OIDC e un'identità con scope minimo sul target del PoC. Primo job in sola lettura: verifica del nome esatto di RG e APIM prima dell'autenticazione, npm ci, Extractor con filtro dedicato, verifica degli artefatti; niente upload, PR o publish al primo run. Solo dopo si verifica il flusso di scrittura con approvazione e un solo writer attivo. Un nuovo workflow con `workflow_dispatch` deve essere presente sul default branch per essere avviabile manualmente: scegliere il trigger e l'isolamento senza alterare la baseline principale.
+
+Azure Pipelines può puntare allo stesso APIM utilizzando una service connection con workload identity federation; non serve un secondo APIM solo per confrontare i due sistemi CI/CD. Distinguere il motore APIOps dalla piattaforma di orchestrazione; usare identità separate e un solo writer autorizzato alla volta. Questo resta un PoC successivo. [Architettura APIOps Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) e [service connection Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure).
+
+Al prossimo avvio verificare nuovamente lo stato reale del RG e APIM prima di decidere se ripristinarli. Nessuna cancellazione eseguita da questa guida.
