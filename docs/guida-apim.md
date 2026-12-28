@@ -1680,9 +1680,26 @@ Abbiamo rieseguito lo stesso job fallito, senza cambiare il workflow o gli artif
 - 0 patch, 0 cancellazioni. Il controllo allowlist è riuscito.
 - Nessun apply: il Reader può pianificare, non pubblicare. Questo test verifica il perimetro del piano, non le autorizzazioni per il Publisher reale.
 
+#### Quarto test: identità Writer con scope API (28–29/12/2026)
+
+Configurazioni riferite dall'utente:
+- Environment separato `toolkit-dev-publisher` limitato al branch `poc/apiops-toolkit-to-cli`; richiesto reviewer umano (l'utente per questo lab singolo) con self-review consentita. Il comportamento del gate va verificato nel run.
+- App Entra `apim-toolkit-dev-publisher-oidc`, single tenant, nessuna redirect URI/client secret, FIC `github-toolkit-dev-publisher` per l'environment Writer. Tre secret (Application client ID del Writer, tenant, subscription) e due variabili target nello stesso environment.
+- Reader sul solo RG Toolkit anche per il Writer; custom role `APIM Toolkit API Publisher` con solo quattro azioni di scrittura: `Microsoft.ApiManagement/service/apis/write`, `Microsoft.ApiManagement/service/apis/policies/write`, `Microsoft.ApiManagement/service/apis/operations/write`, `Microsoft.ApiManagement/service/apis/operations/policies/write`. Nessun delete. AssignableScopes limitato al RG, assegnazione effettiva al solo `toolkit-demo` e figli, non a tutta l'istanza. [Riferimento Microsoft](https://learn.microsoft.com/en-us/azure/api-management/api-management-role-based-access-control#custom-roles).
+
+La risoluzione del custom role per nome nella prima assegnazione ha dato 'Role ... doesn't exist'. Il controllo esplicito via `az role definition list --name 'APIM Toolkit API Publisher' --resource-group rg-apim-lab-toolkit-dev --subscription 'Pagamento a consumo' --query 'length(@)' -o tsv` ha restituito 1. Recuperato quindi l'ID del ruolo allo scope RG con `--query '[0].id' -o tsv`; usato nell'assegnazione via Azure CLI, verificando lo scope ARM restituito da `az apim api show` per toolkit-demo e l'Object ID del service principal (non l'Object ID dell'app registration). L'utente ha confermato il messaggio 'Publisher role assigned to toolkit-demo only.'.
+
+#### Pipeline con piano e apply protetto (in corso)
+
+Commit [68f725a](https://github.com/lluthus/azure-apim-enterprise-lab/commit/68f725aaf78c67f26c115a45fc5ae7a642291bfa): modifica unicamente il mock Git da pong-cli a pong-cli-actions, marker per provare una modifica osservabile. Non è stato applicato direttamente ad Azure.
+
+Workflow [run-toolkit-cli-publisher.yml](https://github.com/lluthus/azure-apim-enterprise-lab/blob/b9d5f380276fa83e2456796e314df60f320e9428/.github/workflows/run-toolkit-cli-publisher.yml): due job sullo stesso commit. Prima preview con environment Reader e allowlist dei quattro PUT, poi apply separato con environment Writer, dopo approvazione prevista. Ricalcola il piano prima dell'apply, senza delete; verifica la policy live tramite Extractor senza upload. Concurrency limita i publisher di questo workflow.
+
+[Run 52406339258](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/52406339258): preview verde (4 PUT attesi, 0 patch/delete). Login Writer fallito con `AADSTS700016` (app non trovata nel tenant). Step apply saltato; **nessuna modifica Azure**. Da correggere/verificare Application (client) ID dell'app Writer e Directory (tenant) ID nei secret. Il job Writer è partito senza che si sia potuta osservare una fase di attesa del reviewer: prima del retry accertare che Required reviewers sia effettivamente attivo e che non sia stato bypassato. Non aumentare RBAC per risolvere un errore di autenticazione.
+
 #### Prossimi passi, non ancora eseguiti
 
-Il cutover e il confronto locale, l'OIDC, l'estrazione CLI e il dry-run Publisher via GitHub Actions sono verificati. Resta il flusso di pubblicazione reale: progettare identità writer separata, un environment GitHub diverso e approvazione prima di qualsiasi apply. Non eseguire le Actions ereditate verso DEV originale. Un solo writer autorizzato alla volta.
+Correggere e verificare login Writer, confermare gate di approvazione, quindi effettuare il publish controllato e verificare in portale il risultato GET /ping con pong-cli-actions. Non eseguire le Actions ereditate verso DEV originale. Un solo writer autorizzato alla volta.
 
 Azure Pipelines può puntare allo stesso APIM utilizzando una service connection con workload identity federation; non serve un secondo APIM solo per confrontare i due sistemi CI/CD. Distinguere il motore APIOps dalla piattaforma di orchestrazione; usare identità separate e un solo writer autorizzato alla volta. Questo resta un PoC successivo. [Architettura APIOps Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) e [service connection Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure).
 
