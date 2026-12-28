@@ -1,0 +1,90 @@
+name: Preview Toolkit CLI Publisher
+
+on:
+  push:
+    branches: [poc/apiops-toolkit-to-cli]
+    paths:
+      - '.github/workflows/run-toolkit-cli-publisher-dry-run.yml'
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    environment: toolkit-dev
+    env:
+      APIM_RG: ${{ vars.APIM_RESOURCE_GROUP }}
+      APIM_NAME: ${{ vars.APIM_SERVICE_NAME }}
+      AZURE_CORE_OUTPUT: none
+
+    steps:
+      - name: Validate target
+        run: |
+          set -euo pipefail
+          test "$APIM_RG" = rg-apim-lab-toolkit-dev
+          test "$APIM_NAME" = apim-lluthus-toolkit-dev
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Azure OIDC login
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Preview and validate
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+
+          # Check the service is active before planning.
+          test "$(az apim show --subscription "$AZURE_SUBSCRIPTION_ID" \
+            --resource-group "$APIM_RG" --name "$APIM_NAME" \
+            --query provisioningState -o tsv)" = Succeeded
+
+          REPORT="$RUNNER_TEMP/toolkit-publisher-dry-run.log"
+          PLAN="$RUNNER_TEMP/toolkit-publisher-plan.txt"
+          EXPECTED="$RUNNER_TEMP/toolkit-publisher-expected.txt"
+
+          # This job only previews: it has no writer identity.
+          npx --no-install apiops publish \
+            --subscription-id "$AZURE_SUBSCRIPTION_ID" \
+            --resource-group "$APIM_RG" \
+            --service-name "$APIM_NAME" \
+            --source poc/toolkit-to-cli/artifacts \
+            --filter poc/toolkit-to-cli/configuration.extractor.cli.yaml \
+            --no-transitive --dry-run > "$REPORT" 2>&1
+
+          # Fail closed unless the preview reports no patch or delete.
+          grep -qx '0 patches' "$REPORT"
+          grep -qx '0 deletes' "$REPORT"
+
+          # Extract only the planned action names (not resource bodies).
+          awk '/^Planned actions:/{p=1; next} /^Completed in /{p=0} p && /^[[:space:]]+/{sub(/^[[:space:]]+/, ""); print}' "$REPORT" | sort > "$PLAN"
+          printf '%s\n' \
+            'PUT Api/toolkit-demo' \
+            'PUT ApiPolicy/toolkit-demo' \
+            'PUT ApiOperation/toolkit-demo/ping' \
+            'PUT ApiOperationPolicy/toolkit-demo/ping' | sort > "$EXPECTED"
+
+          # Exact allowlist: no other APIs, service resources or deletes.
+          if ! cmp -s "$EXPECTED" "$PLAN"; then
+            echo 'Unexpected Publisher preview; no changes applied.'
+            exit 1
+          fi
+
+          cat "$PLAN"
+          echo 'Dry-run verified: 4 expected PUTs, 0 patches, 0 deletes.'
