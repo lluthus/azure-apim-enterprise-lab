@@ -58,7 +58,7 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Azure Login (Federated Credential)
         uses: azure/login@v3
@@ -70,7 +70,7 @@ jobs:
       - name: Run APIM Extract (All APIs)
         if: ${{ github.event.inputs.CONFIGURATION_YAML_PATH == 'Extract All APIs' }}
         run: |
-          npx apiops extract \
+          npx --no-install apiops extract \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ env.APIM_RESOURCE_GROUP }} \
             --service-name ${{ env.APIM_SERVICE_NAME }} \
@@ -81,7 +81,7 @@ jobs:
         if: ${{ github.event.inputs.CONFIGURATION_YAML_PATH != 'Extract All APIs' }}
         run: |
           log="$RUNNER_TEMP/apim-extract.log"
-          if npx apiops extract \
+          if npx --no-install apiops extract \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ env.APIM_RESOURCE_GROUP }} \
             --service-name ${{ env.APIM_SERVICE_NAME }} \

@@ -4,6 +4,6 @@
   "private": true,
   "description": "Azure API Management configuration-as-code repository",
   "dependencies": {
-    "@azure-tools/apiops-cli": "latest"
+    "@azure-tools/apiops-cli": "1.0.5"
   }
 }
