@@ -1689,7 +1689,74 @@ Configurazioni riferite dall'utente:
 
 La risoluzione del custom role per nome nella prima assegnazione ha dato 'Role ... doesn't exist'. Il controllo esplicito via `az role definition list --name 'APIM Toolkit API Publisher' --resource-group rg-apim-lab-toolkit-dev --subscription 'Pagamento a consumo' --query 'length(@)' -o tsv` ha restituito 1. Recuperato quindi l'ID del ruolo allo scope RG con `--query '[0].id' -o tsv`; usato nell'assegnazione via Azure CLI, verificando lo scope ARM restituito da `az apim api show` per toolkit-demo e l'Object ID del service principal (non l'Object ID dell'app registration). L'utente ha confermato il messaggio 'Publisher role assigned to toolkit-demo only.'.
 
-#### Pipeline con piano e apply protetto (in corso)
+#### Comandi RBAC riproducibili per il Writer
+
+Da Bash nel Dev Container, root `/workspaces/azure-apim-enterprise-lab`, con account Azure autorizzato nel lab. Prima assegnare Reader sul RG via portale al service principal Writer. La creazione del ruolo custom e l'assegnazione cambiano Azure RBAC, non il contenuto dell'API. Nessun identificativo reale salvato nel repository.
+
+```bash
+# Recupera ID subscription senza stamparlo e costruisce lo scope del gruppo.
+SUB_ID=$(az account show --subscription 'Pagamento a consumo' --query id -o tsv)
+RG_SCOPE="/subscriptions/$SUB_ID/resourceGroups/rg-apim-lab-toolkit-dev"
+
+# Crea la definizione con sole quattro azioni write; non assegnarla ancora.
+# jq produce il JSON in memoria, quindi non crea file con ID ambientali.
+az role definition create --role-definition "$(jq -n --arg scope "$RG_SCOPE" '{
+  Name: "APIM Toolkit API Publisher",
+  Description: "Update an API, its operations and policies",
+  Actions: [
+    "Microsoft.ApiManagement/service/apis/write",
+    "Microsoft.ApiManagement/service/apis/policies/write",
+    "Microsoft.ApiManagement/service/apis/operations/write",
+    "Microsoft.ApiManagement/service/apis/operations/policies/write"
+  ],
+  NotActions: [], DataActions: [], NotDataActions: [],
+  AssignableScopes: [$scope]
+}')" --subscription "$SUB_ID" --query roleName -o tsv
+
+# Verifica esistenza del ruolo allo scope RG, senza stamparne l'ID.
+az role definition list --name 'APIM Toolkit API Publisher' \
+  -g rg-apim-lab-toolkit-dev --subscription 'Pagamento a consumo' \
+  --query 'length(@)' -o tsv
+# Atteso: 1.
+```
+
+```bash
+# Subshell: esce al primo errore senza terminare il terminale.
+(
+  set -euo pipefail
+
+  # Risolve il ruolo a scope RG. Usare l'ID anziché il nome nell'assegnazione.
+  ROLE_ID=$(az role definition list --name 'APIM Toolkit API Publisher' \
+    -g rg-apim-lab-toolkit-dev --subscription 'Pagamento a consumo' \
+    --query '[0].id' -o tsv)
+
+  # Legge il resource ID effettivo della singola API.
+  API_SCOPE=$(az apim api show --subscription 'Pagamento a consumo' \
+    -g rg-apim-lab-toolkit-dev --service-name apim-lluthus-toolkit-dev \
+    --api-id toolkit-demo --query id -o tsv)
+
+  # Ricava l'Object ID del service principal, non dell'app registration.
+  SP_ID=$(az ad sp list \
+    --filter "displayName eq 'apim-toolkit-dev-publisher-oidc'" \
+    --query '[].id' -o tsv)
+
+  # Si ferma se manca lo scope, il ruolo o una singola identità.
+  [[ "$ROLE_ID" == */roleDefinitions/* ]]
+  [[ "$API_SCOPE" == */apis/toolkit-demo ]]
+  [[ "$SP_ID" =~ ^[0-9a-fA-F-]{36}$ ]]
+
+  # Assegna la sola autorizzazione write al sotto-resource API.
+  az role assignment create --assignee-object-id "$SP_ID" \
+    --assignee-principal-type ServicePrincipal --role "$ROLE_ID" \
+    --scope "$API_SCOPE" -o none
+
+  echo 'Publisher role assigned to toolkit-demo only.'
+)
+```
+
+L'output di successo è stato confermato dall'utente. Il ruolo non include delete; la definizione è assignable nel RG ma l'effettivo scope di assegnazione è la sola API.
+
+#### Pipeline con piano e apply protetto (verificata)
 
 Commit [68f725a](https://github.com/lluthus/azure-apim-enterprise-lab/commit/68f725aaf78c67f26c115a45fc5ae7a642291bfa): modifica unicamente il mock Git da pong-cli a pong-cli-actions, marker per provare una modifica osservabile. Non è stato applicato direttamente ad Azure.
 
@@ -1706,9 +1773,19 @@ Workflow [run-toolkit-cli-publisher.yml](https://github.com/lluthus/azure-apim-e
 
 **Evidenza:** [run 52407519578, tentativo riuscito](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/52407519578), job 162114971907; log 'Human approval verified for toolkit-dev-publisher.', 'Publisher apply returned 0.', 'Live policy verified: pong-cli-actions.'. Il Reader continua a operare nel solo environment toolkit-dev, il Writer ha accesso mirato e non ci sono writer concorrenti.
 
-#### Ultimo smoke test e prossima esercitazione
+#### Ultimo smoke test e conclusione del PoC (29/12/2026)
 
-Dal portale APIM → toolkit-demo → GET /ping → Test, verificare risposta HTTP 200 e messaggio pong-cli-actions. L'estrazione ARM ha già verificato la policy live, ma il test runtime del gateway resta da confermare. Riallineare il branch locale con `git pull --ff-only` a working tree pulito. Poi passare al PoC separato su OData policy fragments e context variables. Non eseguire le Actions ereditate verso DEV originale.
+Dal portale APIM → toolkit-demo → GET /ping → Test, l'utente ha confermato il messaggio **pong-cli-actions**. La policy contiene status 200; il codice HTTP non è stato riportato separatamente dall'utente. Il test runtime conferma che la configurazione live verificata da ARM è attiva anche sul gateway.
+
+| Strumento | Contesto di pubblicazione | Marker verificato |
+|---|---|---|
+| Toolkit legacy .NET v6.0.1.1 | Locale, Publisher incrementale | pong-toolkit |
+| APIOps CLI 1.0.5 | Locale, Publisher incrementale | pong-cli |
+| APIOps CLI 1.0.5 | GitHub Actions, Publisher approvato | pong-cli-actions |
+
+È sempre la stessa API mock toolkit-demo nella stessa istanza Toolkit DEV. I marker diversi sono stati scelti intenzionalmente per attribuire il risultato al Publisher eseguito. Il PoC dimostra compatibilità nell'ambito della singola API: estrazione e pubblicazione locale su artefatti Toolkit tramite i due strumenti, confronto a parità di stato live, integrazione CI/CD della nuova CLI con Reader, Writer API-scoped, gate, dry-run e test runtime. Non dimostra che il Publisher legacy sia stato eseguito in GitHub Actions (è stato eseguito localmente), né equivalenza universale di tutte le risorse APIM. Non servono ulteriori publisher sulla stessa istanza per dichiarare conclusa questa migrazione, salva una futura prova separata CI/CD legacy.
+
+Riallineare il checkout locale tramite `git pull --ff-only` sul solo branch PoC e con working tree pulito. Prossima esercitazione: PoC separato OData policy fragments e context variables. Non eseguire le Actions ereditate verso DEV originale.
 
 Azure Pipelines può puntare allo stesso APIM utilizzando una service connection con workload identity federation; non serve un secondo APIM solo per confrontare i due sistemi CI/CD. Distinguere il motore APIOps dalla piattaforma di orchestrazione; usare identità separate e un solo writer autorizzato alla volta. Questo resta un PoC successivo. [Architettura APIOps Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) e [service connection Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure).
 
