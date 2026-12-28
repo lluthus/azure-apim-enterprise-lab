@@ -60,13 +60,21 @@ jobs:
           EXPECTED="$RUNNER_TEMP/toolkit-publisher-expected.txt"
 
           # This job only previews: it has no writer identity.
-          npx --no-install apiops publish \
+          if npx --no-install apiops publish \
             --subscription-id "$AZURE_SUBSCRIPTION_ID" \
             --resource-group "$APIM_RG" \
             --service-name "$APIM_NAME" \
             --source poc/toolkit-to-cli/artifacts \
             --filter poc/toolkit-to-cli/configuration.extractor.cli.yaml \
-            --no-transitive --dry-run > "$REPORT" 2>&1
+            --no-transitive --dry-run > "$REPORT" 2>&1; then
+            echo 'Publisher preview command returned 0.'
+          else
+            rc=$?
+            echo "Publisher preview command returned $rc."
+            # Only print fixed diagnostic categories, not the raw Azure response.
+            grep -Eio 'AuthorizationFailed|Forbidden|Unauthorized|InvalidAuthenticationToken|AuthenticationFailed|ResourceNotFound|ResourceGroupNotFound|AADSTS[0-9]+|unknown option|unknown flag|invalid filter|failed to load filter|filter configuration|no artifacts|no resources|ENOENT|not found|not authorized|permission denied|403|401|404|validation error|invalid configuration|JSON parse error|YAMLException|Invalid YAML|commit.id|API version|subscription not found' "$REPORT" | sort -u || true
+            exit "$rc"
+          fi
 
           # Fail closed unless the preview reports no patch or delete.
           grep -qx '0 patches' "$REPORT"
