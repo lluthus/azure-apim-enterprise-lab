@@ -73,6 +73,8 @@ jobs:
             echo "Publisher preview command returned $rc."
             # Only print fixed diagnostic categories, not the raw Azure response.
             grep -Eio 'AuthorizationFailed|Forbidden|Unauthorized|InvalidAuthenticationToken|AuthenticationFailed|ResourceNotFound|ResourceGroupNotFound|AADSTS[0-9]+|unknown option|unknown flag|invalid filter|failed to load filter|filter configuration|no artifacts|no resources|ENOENT|not found|not authorized|permission denied|403|401|404|validation error|invalid configuration|JSON parse error|YAMLException|Invalid YAML|commit.id|API version|subscription not found' "$REPORT" | sort -u || true
+            # ARM operation names disclose no resource IDs or token values.
+            grep -Eio 'Microsoft\.[A-Za-z]+(/[A-Za-z][A-Za-z0-9._-]*)+/(read|write|delete|action)' "$REPORT" | sort -u || true
             exit "$rc"
           fi
 
