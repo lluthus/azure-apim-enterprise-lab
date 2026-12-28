@@ -1617,9 +1617,56 @@ git push origin poc/apiops-toolkit-to-cli
 
 Filtro CLI presente sul branch remoto e verificato. Nessun identificativo reale o log grezzo aggiunto. Entrambi i filtri sono ora versionati.
 
-### 14.11 Prossimo step — integrazione GitHub Actions isolata (non ancora eseguita)
+### 14.11 Integrazione GitHub Actions isolata — OIDC e CLI Extractor verificati (28/12/2026)
 
-Il confronto Publisher ed Extractor locale è concluso. Le workflow ereditate dal lab principale puntano al DEV originale e non diventano isolate selezionando semplicemente il branch. Non avviarle verso il target sbagliato. Predisporre un environment dedicato Toolkit DEV, una federazione OIDC e un'identità con scope minimo sul target del PoC. Primo job in sola lettura: verifica del nome esatto di RG e APIM prima dell'autenticazione, npm ci, Extractor con filtro dedicato, verifica degli artefatti; niente upload, PR o publish al primo run. Solo dopo si verifica il flusso di scrittura con approvazione e un solo writer attivo. Un nuovo workflow con `workflow_dispatch` deve essere presente sul default branch per essere avviabile manualmente: scegliere il trigger e l'isolamento senza alterare la baseline principale.
+Il confronto Publisher ed Extractor locale è concluso. Le workflow ereditate dal lab principale puntano al DEV originale: selezionare un branch non cambia automaticamente il target. In questo PoC **non avviare i workflow ereditati** e non modificare main.
+
+#### Identità e autorizzazione, configurate da portale
+
+1. GitHub → Settings → Environments: creare `toolkit-dev`, con Deployment branches and tags → Selected branches and tags → solo `poc/apiops-toolkit-to-cli`. Per lo smoke test in sola lettura non sono stati richiesti reviewer e wait timer.
+2. Azure Portal → Microsoft Entra ID → App registrations: registrare `apim-toolkit-dev-extractor-oidc`, single tenant, nessuna redirect URI e nessun client secret.
+3. Dall'istanza APIM `apim-lluthus-toolkit-dev` → Access control (IAM): assegnare **API Management Service Reader Role** al service principal dell'app, con scope limitato a quella risorsa. Non assegnare il ruolo al gruppo di risorse né alla subscription per far funzionare un controllo più ampio.
+4. App registration → Certificates & secrets → Federated credentials → Add credential, scenario GitHub Actions deploying Azure resources. Organization `lluthus`, repository `azure-apim-enterprise-lab`, Entity type Environment, GitHub environment name `toolkit-dev`, nome credenziale `github-toolkit-dev`. Usare issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange` e subject esatto previsto dal repository e dall'environment (inclusi gli ID GitHub immutabili quando previsti).
+5. Nell'environment GitHub `toolkit-dev` creare i tre secret `AZURE_CLIENT_ID` (Application client ID), `AZURE_TENANT_ID` (Directory tenant ID), `AZURE_SUBSCRIPTION_ID` (ID della subscription Pagamento a consumo). Valori tenuti fuori dal repository pubblico; sono identificatori, non password. Il token è ottenuto tramite federazione.
+6. Nello stesso environment creare le variabili `APIM_RESOURCE_GROUP=rg-apim-lab-toolkit-dev` e `APIM_SERVICE_NAME=apim-lluthus-toolkit-dev`. Questi nomi sono configurazione del target, non credenziali.
+
+Il client OAuth 2.0 qui è la workload identity della pipeline; l'app registration descrive l'identità, mentre il service principal riceve le autorizzazioni RBAC. GitHub rilascia un JWT per il job (issuer GitHub, audience per lo scambio, subject del repository/environment); Entra verifica la federazione e rilascia un token per Azure Resource Manager. ARM verifica RBAC e consente la lettura dell'istanza. L'environment limita quali job possono usare la configurazione; non sostituisce la federazione o RBAC. Il client Partner Catalog invece opera sul **data plane**, chiama il gateway e usa gli scope della API; l'Extractor opera sul **management plane**.
+
+Fonti: [Microsoft OIDC per GitHub Actions](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect), [GitHub OIDC e subject](https://docs.github.com/en/actions/reference/security/oidc), [RBAC APIM](https://learn.microsoft.com/en-us/azure/api-management/api-management-role-based-access-control).
+
+#### Primo smoke test: autenticazione e autorizzazione senza Extractor
+
+Workflow versionato: [check-apim-toolkit-oidc.yml](https://github.com/lluthus/azure-apim-enterprise-lab/blob/21370f1c0515a5a6368ba5809accdee3cb7a2c8c/.github/workflows/check-apim-toolkit-oidc.yml).
+- Trigger push limitato al branch del PoC e al path del workflow; non è necessario inserire il file su main. Un nuovo workflow manuale con `workflow_dispatch` richiede invece il file sul default branch.
+- Runner GitHub-hosted Ubuntu; environment Toolkit; `id-token: write` permette di richiedere il token OIDC, non autorizza scritture Azure.
+- Validazione esatta dei nomi RG e APIM prima del login, legati alle variabili d'environment.
+- Azure Login v3.1.0 pin al commit SHA, federazione senza client secret. L'ultimo step esegue unicamente `az apim show` con subscription, gruppo e nome espliciti, restituendo il solo provisioning state. Non serve leggere il parent resource group: il ruolo è sulla risorsa APIM.
+- [Run 52327304107](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/52327304107): successo verificato, login e lettura APIM passati, output `Succeeded`. Nessuna scrittura.
+
+#### Secondo test: CLI Extractor sul runner (senza upload e senza publish)
+
+Workflow versionato: [run-toolkit-cli-extractor.yml](https://github.com/lluthus/azure-apim-enterprise-lab/blob/46e8f516e7e0b16be2880e1c0c9020c3be86d739/.github/workflows/run-toolkit-cli-extractor.yml), creato direttamente sul branch dal dot su richiesta dell'utente. Il push del solo workflow avvia il test.
+- Stesso environment e guard del target; `contents: read` consente il checkout, senza persistere le credenziali Git.
+- Checkout porta sul runner Linux la versione del repository che ha attivato il job. Setup Node.js 22, `npm ci` scarica e installa le dipendenze del package-lock.json alla root; CLI 1.0.5. Le action esterne sono pin a SHA.
+- Azure Login usa la federazione già provata; la CLI sfrutta il login Azure CLI. `npx --no-install apiops extract` usa il pacchetto appena installato, non effettua una nuova installazione.
+- L'output è `$RUNNER_TEMP/toolkit-artifacts`: directory temporanea fisicamente sul runner GitHub-hosted, diversa da `/tmp` del Dev Container e da Windows Temp. Il log resta sul runner, non viene caricato sul repository pubblico.
+- Filtro dedicato `poc/toolkit-to-cli/configuration.extractor.cli.yaml` e `--no-transitive` restringono l'estrazione alla singola API. I test controllano che esista solo la categoria apis, solo toolkit-demo in essa e che la policy Ping contenga pong-cli. Non è una validazione generale di tutte le risorse APIM.
+
+[Run 52389980716](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/52389980716): **successo verificato**. Tutti gli step verdi, output `CLI extraction verified: toolkit-demo only.` Nessun export caricato, nessuna PR, nessuna modifica Azure.
+
+Per riallineare il checkout locale nel terminale Bash del Dev Container, dalla root `/workspaces/azure-apim-enterprise-lab`:
+
+```bash
+# Verifica il branch e che il working tree sia pulito.
+git status -sb
+# Solo se sei sul branch del PoC e non hai modifiche locali in conflitto,
+# recupera i commit GitHub, senza merge commit e senza azioni Azure.
+git pull --ff-only
+```
+
+#### Prossimi passi, non ancora eseguiti
+
+Il cutover e il confronto locale, l'OIDC e l'estrazione CLI via GitHub Actions sono verificati. Rimane il flusso Publisher via GitHub Actions: progettare una identità writer separata e approvazione, dry-run e validazione del target. Non aumentare i permessi del Reader e non eseguire le Actions ereditate verso DEV originale. Un solo writer autorizzato alla volta.
 
 Azure Pipelines può puntare allo stesso APIM utilizzando una service connection con workload identity federation; non serve un secondo APIM solo per confrontare i due sistemi CI/CD. Distinguere il motore APIOps dalla piattaforma di orchestrazione; usare identità separate e un solo writer autorizzato alla volta. Questo resta un PoC successivo. [Architettura APIOps Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) e [service connection Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure).
 
