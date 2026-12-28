@@ -64,6 +64,18 @@ Un target **non deve essere vuoto**. Su un APIM esistente, un ID di risorsa già
 
 **Regola pratica:** modifica nel portale → estrazione filtrata e PR; modifica già fatta in Git → PR, senza estrazione; merge ordinario su DEV → incrementale; DEV appena ricreato → full publish da Git, dopo aver preparato le dipendenze dell’ambiente.
 
+## APIOps come nel corso, con DEV e PROD temporanei
+
+Il flusso da provare è **portale DEV → Extractor GitHub → PR automatica → merge → Publisher DEV → smoke test → promozione dello stesso commit su PROD**. Manteniamo il metodo del corso, senza estrarre tutto né tenere accese due istanze. L’approvazione della PR e quella del deploy PROD restano due decisioni separate. [Flusso APIOps di riferimento](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) · [Required reviewers su GitHub](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+1. **All’inizio della sessione, ripristina solo DEV se manca.** Con azd/Bicep ricrei l’istanza; prima del full publish da `main` ripristina i ruoli Azure, verifica il login OIDC, prepara i Named Values richiesti e usa una subscription key emessa dal DEV ricreato. Dopo il full publish prova Partner Catalog. Un publish incrementale non è un ripristino completo.
+2. **Prova il giro DEV → Git con una sola modifica.** Cambia nel portale un dettaglio riproducibile di Partner Catalog (per esempio la descrizione di `get-product` sulla rev 3, senza renderla corrente). Il workflow deve preparare la PR dai soli file autorizzati e verificati. Su `main` oggi il job è in sola verifica: non carica file e non apre PR. Prima di abilitarli, prepara una copia filtrata, rimuovi gli ID ARM assoluti solo alla radice dei metadati, controlla ID reali e segreti, e carica **esattamente** quella copia. Nessun upload dell’export grezzo e nessuna cancellazione automatica dei file già tracciati.
+3. **Dopo il merge, verifica DEV e annota lo SHA esatto.** Il Publisher DEV esiste già. Controlla il risultato della pipeline e fai uno smoke test. Conserva lo SHA verificato, non soltanto il nome del branch: `main` può avanzare prima di riprendere la promozione.
+4. **Crea il PROD simulato solo per la prova di promozione.** Prima prepara il gate GitHub `prod` con Required reviewers e l’identità OIDC separata dal DEV. Quando l’istanza temporanea è pronta, assegna i ruoli sul target e configura i Named Values di quell’ambiente. Fai il full dry-run da quello SHA sul target vuoto e controlla che non preveda cancellazioni o risorse inattese. Pubblica lo stesso SHA solo dopo l’approvazione, verifica via smoke test e poi rimuovi il target del lab. Non riestrarre da DEV per promuovere. La selezione esplicita dello SHA e il gate PROD non sono ancora collaudati insieme.
+5. **Quando hai finito, rimuovi anche DEV se non serve.** Prima assicurati che le modifiche da conservare siano in Git. Gli environment `dev` e `prod` di GitHub restano; non sono istanze a pagamento. Quando ricrei un’istanza, ricontrolla nome, ruoli e dipendenze: Git non conserva credenziali o assegnazioni di ruolo create a mano.
+
+**Prossimo test:** su DEV, in modalità verifica e senza upload, dimostra che la copia estratta e controllata produce un diff limitato alla sola modifica voluta. Solo dopo abilitiamo la PR automatica. Per questo test non occorre creare PROD.
+
 ## 1. Crea l’istanza e verifica che risponda
 
 Usa una sottoscrizione Azure di test e un resource group dedicato. Nel portale cerca **API Management services → Create**. Nella scheda **Basics**:
@@ -323,6 +335,38 @@ La HOME del container non ha un mount per `~/.azure` (Azure CLI) o `~/.azd` (azd
 L’APIM Developer non si mette in pausa: se prevedi una pausa abbastanza lunga, valuta di rimuoverlo e ricrearlo quando serve. Prima controlla costi, nome e possibilità di ripristinare il lab. Il 16 dicembre abbiamo ricreato l’istanza DEV con `azd`. Prima di ogni ricreazione controlla il nome tra i servizi in soft-delete con `az apim deletedservice list` e usa `azd provision --preview -e dev` per verificare il target. L’anteprima non applica modifiche; `azd provision -e dev` crea risorse a pagamento.
 
 Il provisioning non ripubblica le API. Il **full publish su DEV** è la scelta per caricare tutto ciò che è tracciato nel commit scelto, non per estrarre tutto da Azure. Il rebuild del mock è già stato collaudato; per il DEV con rev 2 JWT, prima di pubblicare predisponi i Named Values dell’ambiente e verifica i ruoli OIDC. Dopo il publish fai lo smoke test con una subscription key valida della nuova istanza. Non confondere il rebuild del mock con la ricostruzione completa della rev 2, ancora da provare.
+
+### Recupera il DEV appena eliminato (soft delete)
+
+Se vuoi recuperare l’istanza originale invece di ricrearla, controlla prima che Azure la elenchi ancora tra i servizi eliminati. Microsoft documenta una finestra di 48 ore: per il singolo recupero non aspettare e controlla la voce `scheduledPurgeDate` restituita da Azure. Non usare `purge`: è la cancellazione definitiva. [Procedura Microsoft](https://learn.microsoft.com/en-us/azure/api-management/soft-delete#recover-a-soft-deleted-instance)
+
+Dal Dev Container o da Bash/WSL con Azure CLI autenticata nel tenant del lab:
+
+```bash
+# Sola lettura: verifica quale sottoscrizione stai usando.
+az account show --query name -o tsv
+
+# Sola lettura: controlla nome, resource group e scadenza effettiva del recupero.
+az apim deletedservice show --service-name apim-lluthus-lab-dev --location italynorth -o json
+```
+
+Se il record è per il DEV originale, nella tua sottoscrizione del lab, puoi eseguire il ripristino. Il comando seguente **modifica Azure** e riattiva una risorsa a pagamento. Non lo eseguire per semplice verifica.
+
+```bash
+(
+  # Interrompi il blocco se un comando fallisce.
+  set -e
+  # Leggi dalla sottoscrizione attiva l’ID restituito dal servizio eliminato.
+  apim_id=$(az apim deletedservice show --service-name apim-lluthus-lab-dev --location italynorth --query serviceId -o tsv)
+  # Continua soltanto se l’ID punta al DEV originale nel gruppo corretto.
+  [[ "$apim_id" == /subscriptions/*/resourceGroups/rg-apim-lab-dev/providers/Microsoft.ApiManagement/service/apim-lluthus-lab-dev ]] || exit 1
+  # Chiedi ad Azure di recuperare l’istanza; con restore=true gli altri campi sono ignorati.
+  az rest --method put --uri "https://management.azure.com$apim_id?api-version=2024-05-01" \
+    --body '{"location":"italynorth","sku":{"name":"Developer","capacity":1},"properties":{"publisherName":"Lab APIM","publisherEmail":"admin@example.com","restore":true}}' --output none
+)
+```
+
+L’email nell’esempio è un segnaposto. Un comando senza output non prova che il gateway sia già pronto: aspetta che il portale mostri l’istanza **Online**, controlla le API/revisioni e fai uno smoke test. Verifica anche OIDC e le assegnazioni di ruolo prima di usare il Publisher. Non ripubblicare a scatola chiusa. Se la finestra è scaduta, torna al percorso di ricostruzione azd/Bicep + full publish. Questo recupero riguarda solo il DEV principale, non il DEV temporaneo del PoC Toolkit.
 
 ## 9. Prepara GitHub Actions per APIOps
 
