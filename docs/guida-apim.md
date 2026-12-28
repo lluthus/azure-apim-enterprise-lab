@@ -1664,9 +1664,19 @@ git status -sb
 git pull --ff-only
 ```
 
+#### Terzo test: solo dry-run del Publisher con il Reader (28/12/2026)
+
+[Workflow dedicato](https://github.com/lluthus/azure-apim-enterprise-lab/blob/a8d4308d367d4123c1f8dc938ebb992f4737a65d/.github/workflows/run-toolkit-cli-publisher-dry-run.yml), branch PoC e medesimo environment Reader; target verificato, nessun writer. La CLI utilizza gli artifact versionati in `poc/toolkit-to-cli/artifacts`, filtro CLI dedicato, `--no-transitive --dry-run`; il piano resta nel runner temp. Valida esattamente i quattro PUT attesi e l'assenza di patch e cancellazioni, senza stampare il contenuto delle risorse.
+
+**Esito:** [run diagnostico 52396401496](https://github.com/lluthus/azure-apim-enterprise-lab/actions/runs/52396401496): login OIDC riuscito e stato dell'istanza verificato; il comando CLI è terminato con exit code 2, HTTP 403 `AuthorizationFailed`. I log diagnostici stampano solo categorie e il nome della operazione ARM negata: `Microsoft.Resources/subscriptions/resourceGroups/read`.
+
+Non è un problema di credenziali federate né una prova che servano permessi di scrittura: il Publisher tenta di leggere il resource group padre, che non è accessibile con un ruolo assegnato soltanto all'istanza APIM. Le assegnazioni di RBAC si ereditano verso risorse figlie, non verso genitori. Il dry-run non ha completato il piano e nessuna modifica Azure è stata effettuata.
+
+**Passo proposto, non ancora eseguito:** verificare che `rg-apim-lab-toolkit-dev` contenga solo risorse del PoC, poi assegnare alla stessa identità il ruolo built-in Reader scoped al solo resource group; alternativa più granulare: custom role con azione resourceGroups/read a quel gruppo. Non dare Contributor o accesso all'intera subscription. Ripetere il dry-run e controllare il piano. L'assegnazione Reader non è ancora stata confermata.
+
 #### Prossimi passi, non ancora eseguiti
 
-Il cutover e il confronto locale, l'OIDC e l'estrazione CLI via GitHub Actions sono verificati. Rimane il flusso Publisher via GitHub Actions: progettare una identità writer separata e approvazione, dry-run e validazione del target. Non aumentare i permessi del Reader e non eseguire le Actions ereditate verso DEV originale. Un solo writer autorizzato alla volta.
+Il cutover e il confronto locale, l'OIDC e l'estrazione CLI via GitHub Actions sono verificati. Resta il dry-run Publisher sopra e, dopo, il flusso di pubblicazione reale: progettare identità writer separata, un environment GitHub diverso e approvazione prima di qualsiasi apply. Non eseguire le Actions ereditate verso DEV originale. Un solo writer autorizzato alla volta.
 
 Azure Pipelines può puntare allo stesso APIM utilizzando una service connection con workload identity federation; non serve un secondo APIM solo per confrontare i due sistemi CI/CD. Distinguere il motore APIOps dalla piattaforma di orchestrazione; usare identità separate e un solo writer autorizzato alla volta. Questo resta un PoC successivo. [Architettura APIOps Microsoft](https://learn.microsoft.com/en-us/azure/architecture/example-scenario/devops/automated-api-deployments-apiops) e [service connection Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/library/connect-to-azure).
 
