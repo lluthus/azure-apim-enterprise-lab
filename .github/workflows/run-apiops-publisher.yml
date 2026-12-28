@@ -61,7 +61,7 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Resolve target environment
         id: env
@@ -79,7 +79,7 @@ jobs:
       - name: Dry-run validation (incremental)
         if: ${{ github.event.inputs.COMMIT_ID_CHOICE != 'publish-all-artifacts-in-repo' }}
         run: |
-          npx apiops publish \
+          npx --no-install apiops publish \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ secrets[format('APIM_RESOURCE_GROUP_{0}', steps.env.outputs.upper)] }} \
             --service-name ${{ secrets[format('APIM_SERVICE_NAME_{0}', steps.env.outputs.upper)] }} \
@@ -91,7 +91,7 @@ jobs:
       - name: Dry-run validation (all artifacts)
         if: ${{ github.event.inputs.COMMIT_ID_CHOICE == 'publish-all-artifacts-in-repo' }}
         run: |
-          npx apiops publish \
+          npx --no-install apiops publish \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ secrets[format('APIM_RESOURCE_GROUP_{0}', steps.env.outputs.upper)] }} \
             --service-name ${{ secrets[format('APIM_SERVICE_NAME_{0}', steps.env.outputs.upper)] }} \
@@ -102,7 +102,7 @@ jobs:
       - name: Publish (incremental - last commit only)
         if: ${{ github.event.inputs.COMMIT_ID_CHOICE != 'publish-all-artifacts-in-repo' }}
         run: |
-          npx apiops publish \
+          npx --no-install apiops publish \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ secrets[format('APIM_RESOURCE_GROUP_{0}', steps.env.outputs.upper)] }} \
             --service-name ${{ secrets[format('APIM_SERVICE_NAME_{0}', steps.env.outputs.upper)] }} \
@@ -113,7 +113,7 @@ jobs:
       - name: Publish (all artifacts)
         if: ${{ github.event.inputs.COMMIT_ID_CHOICE == 'publish-all-artifacts-in-repo' }}
         run: |
-          npx apiops publish \
+          npx --no-install apiops publish \
             --subscription-id ${{ secrets.AZURE_SUBSCRIPTION_ID }} \
             --resource-group ${{ secrets[format('APIM_RESOURCE_GROUP_{0}', steps.env.outputs.upper)] }} \
             --service-name ${{ secrets[format('APIM_SERVICE_NAME_{0}', steps.env.outputs.upper)] }} \
