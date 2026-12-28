@@ -107,12 +107,31 @@ jobs:
     needs: preview
     runs-on: ubuntu-latest
     environment: toolkit-dev-publisher
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     env:
       APIM_RG: ${{ vars.APIM_RESOURCE_GROUP }}
       APIM_NAME: ${{ vars.APIM_SERVICE_NAME }}
       AZURE_CORE_OUTPUT: none
 
     steps:
+      - name: Verify recorded human approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! curl -fsS \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            | jq -e 'any(.[]; .state == "approved" and .user.login == "lluthus" and any(.environments[]?; .name == "toolkit-dev-publisher"))' >/dev/null; then
+            echo 'No recorded approval for toolkit-dev-publisher; refusing Azure login and apply.'
+            exit 1
+          fi
+          echo 'Human approval verified for toolkit-dev-publisher.'
+
       - name: Validate target
         run: |
           set -euo pipefail
