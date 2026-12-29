@@ -76,6 +76,9 @@ Leggi i capitoli in ordine. Per riprendere una sessione, puoi aprire direttament
   - <a name="esempi-ed-evidenze-verificate"></a>[Esempi ed evidenze verificate](guida-apim/14-migrazione-toolkit-cli.md#esempi-ed-evidenze-verificate)
   - <a name="consolidamento-del-tooling-su-main"></a>[Consolidamento del tooling su main](guida-apim/14-migrazione-toolkit-cli.md#consolidamento-del-tooling-su-main)
 
+- [15. OData e policy fragments (branch dedicato)](https://github.com/lluthus/azure-apim-enterprise-lab/blob/poc/odata-policy-fragments/docs/guida-apim/15-odata-policy-fragments.md)
+- [16. Import OpenAPI, API Version Sets e breaking change](guida-apim/16-import-openapi-versioning.md)
+
 ## Come mantenere la guida
 
 Aggiungere nuovi capitoli in `docs/guida-apim/` con numerazione progressiva; aggiornare l'indice generale e i link di navigazione. Tenere separati i PoC e i loro target Azure. Le evidenze storiche sono conservate nei capitoli, distinguendo gli esperimenti verificati da quelli ancora da fare.
