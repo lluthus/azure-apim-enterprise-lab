@@ -6,7 +6,7 @@
     "apiRevision": "1",
     "description": null,
     "subscriptionRequired": true,
-    "serviceUrl": "http://127.0.0.1:5080",
+    "serviceUrl": null,
     "backendId": null,
     "path": "lab-catalog",
     "protocols": [

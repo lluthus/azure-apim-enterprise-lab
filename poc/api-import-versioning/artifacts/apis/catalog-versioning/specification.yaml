@@ -3,7 +3,7 @@ info:
   title: Catalog Versioning
   version: ''
 servers:
-  - url: http://apim-lluthus-toolkit-dev.azure-api.net/lab-catalog
+  - url: https://apim-lluthus-toolkit-dev.azure-api.net/lab-catalog
 paths:
   /customers:
     get:
