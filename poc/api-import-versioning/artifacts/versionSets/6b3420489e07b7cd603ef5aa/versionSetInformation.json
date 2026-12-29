@@ -1,0 +1,11 @@
+{
+  "type": "Microsoft.ApiManagement/service/apiVersionSets",
+  "name": "6b3420489e07b7cd603ef5aa",
+  "properties": {
+    "displayName": "Catalog Versioning",
+    "description": null,
+    "versioningScheme": "Segment",
+    "versionQueryName": null,
+    "versionHeaderName": null
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis",
+  "name": "catalog-versioning",
+  "properties": {
+    "displayName": "Catalog Versioning",
+    "apiRevision": "1",
+    "description": null,
+    "subscriptionRequired": true,
+    "serviceUrl": "http://127.0.0.1:5080/",
+    "backendId": null,
+    "path": "lab-catalog",
+    "protocols": [
+      "http"
+    ],
+    "mcpProperties": null,
+    "a2aProperties": null,
+    "isAgent": false,
+    "agent": null,
+    "jsonRpcProperties": null,
+    "authenticationSettings": {
+      "oAuth2": null,
+      "openid": null,
+      "oAuth2AuthenticationSettings": [],
+      "openidAuthenticationSettings": []
+    },
+    "subscriptionKeyParameterNames": {
+      "header": "Ocp-Apim-Subscription-Key",
+      "query": "subscription-key",
+      "bearer": null
+    },
+    "isCurrent": true,
+    "apiVersionSetId": "6b3420489e07b7cd603ef5aa",
+    "effectivePath": null
+  }
+}
