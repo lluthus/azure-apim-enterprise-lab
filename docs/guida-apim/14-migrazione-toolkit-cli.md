@@ -1,6 +1,6 @@
 # 14. Esito del PoC Toolkit legacy → APIOps CLI (29/12/2026)
 
-[← Precedente](13-rate-limiting.md) · [Indice generale](../guida-apim.md)
+[← Precedente](13-rate-limiting.md) · [Indice generale](../guida-apim.md) · [Successivo →](15-odata-policy-fragments.md)
 
 
 Il PoC è stato completato sul branch separato [poc/apiops-toolkit-to-cli](https://github.com/lluthus/azure-apim-enterprise-lab/tree/poc/apiops-toolkit-to-cli), con una istanza Toolkit DEV e l'API mock `toolkit-demo` distinti dal lab Partner Catalog. La [guida completa e riproducibile del PoC](https://github.com/lluthus/azure-apim-enterprise-lab/blob/89d24a29bc778f7420db1637fb9e6b9c34fedba4/docs/guida-apim.md#14-poc-separato--apiops-toolkit-legacy-v6011--nuova-apiops-cli) contiene comandi, confronti, errori e correzioni. Non mergiare il branch intero su main: mantiene filtri, artifact e quattro workflow isolati per Toolkit DEV.
@@ -31,4 +31,4 @@ npx --no-install apiops --version
 
 ---
 
-[← Precedente](13-rate-limiting.md) · [Indice generale](../guida-apim.md)
+[← Precedente](13-rate-limiting.md) · [Indice generale](../guida-apim.md) · [Successivo →](15-odata-policy-fragments.md)
