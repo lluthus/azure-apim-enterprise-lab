@@ -1,0 +1,10 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis/tagDescriptions",
+  "name": "ApimLab-Backend",
+  "properties": {
+    "displayName": "ApimLab.Backend",
+    "description": null,
+    "externalDocsDescription": null,
+    "externalDocsUrl": null
+  }
+}

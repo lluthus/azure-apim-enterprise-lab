@@ -1,0 +1,20 @@
+apis:
+  - odata-customers
+  - odata-invoices
+policyFragments:
+  - odata-query-limits
+backends: []
+products: []
+namedValues: []
+loggers: []
+diagnostics: []
+tags: []
+gateways: []
+versionSets: []
+groups: []
+subscriptions: []
+schemas: []
+policies: []
+policyRestrictions: []
+documentations: []
+workspaces: []

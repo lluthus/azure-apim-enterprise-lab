@@ -1,0 +1,20 @@
+apis:
+  - catalog-versioning
+  - catalog-versioning-v2
+versionSets:
+  - "6b3420489e07b7cd603ef5aa"
+backends: []
+products: []
+namedValues: []
+loggers: []
+diagnostics: []
+tags: []
+policyFragments: []
+gateways: []
+groups: []
+subscriptions: []
+schemas: []
+policies: []
+policyRestrictions: []
+documentations: []
+workspaces: []

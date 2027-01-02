@@ -1,0 +1,28 @@
+openapi: 3.0.1
+info:
+  title: Toolkit Demo
+  description: ''
+  version: '1.0'
+servers:
+  - url: https://apim-lluthus-toolkit-dev.azure-api.net/toolkit-demo
+paths:
+  /ping:
+    get:
+      summary: Ping
+      operationId: ping
+      responses:
+        '200':
+          description: ''
+components:
+  securitySchemes:
+    apiKeyHeader:
+      type: apiKey
+      name: Ocp-Apim-Subscription-Key
+      in: header
+    apiKeyQuery:
+      type: apiKey
+      name: subscription-key
+      in: query
+security:
+  - apiKeyHeader: [ ]
+  - apiKeyQuery: [ ]
