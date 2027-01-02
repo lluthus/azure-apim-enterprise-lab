@@ -1,0 +1,8 @@
+{
+  "type": "Microsoft.ApiManagement/service/policyFragments",
+  "name": "odata-query-limits",
+  "properties": {
+    "description": "",
+    "value": "<fragment>\r\n\t<!-- 1. Crea una context variable di tipo int -->\r\n\t<set-variable name=\"odata-effective-top\" value=\"@{&#xD;&#xA;        /* Legge $top dalla query string.&#xD;&#xA;           Se assente, usa il valore predefinito 50. */&#xD;&#xA;        var raw = context.Request.Url.Query.GetValueOrDefault(&quot;$top&quot;, &quot;50&quot;);&#xD;&#xA;&#xD;&#xA;        /* Converte la stringa in un intero. */&#xD;&#xA;        int top;&#xD;&#xA;&#xD;&#xA;        /* Se non è un numero o è negativo,&#xD;&#xA;           restituisce -1 per segnalare un errore. */&#xD;&#xA;        if (!int.TryParse(raw, out top) || top &amp;lt; 0)&#xD;&#xA;        {&#xD;&#xA;            return -1;&#xD;&#xA;        }&#xD;&#xA;&#xD;&#xA;        /* Se supera 50, lo riduce a 50.&#xD;&#xA;           Altrimenti conserva il valore richiesto. */&#xD;&#xA;        return top &gt; 50 ? 50 : top;&#xD;&#xA;    }\" />\r\n\t<!-- 2. Interrompe la richiesta se il valore non è valido -->\r\n\t<choose>\r\n\t\t<when condition=\"@((int)context.Variables[&quot;odata-effective-top&quot;] &amp;lt; 0)\">\r\n\t\t\t<return-response>\r\n\t\t\t\t<set-status code=\"400\" reason=\"Invalid $top\" />\r\n\t\t\t</return-response>\r\n\t\t</when>\r\n\t</choose>\r\n\t<!-- 3. Sovrascrive $top nella richiesta HTTP -->\r\n\t<set-query-parameter name=\"$top\" exists-action=\"override\">\r\n\t\t<value>@(((int)context.Variables[\"odata-effective-top\"]).ToString())</value>\r\n\t</set-query-parameter>\r\n</fragment>"
+  }
+}

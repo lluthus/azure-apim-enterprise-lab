@@ -76,6 +76,11 @@ Leggi i capitoli in ordine. Per riprendere una sessione, puoi aprire direttament
   - <a name="esempi-ed-evidenze-verificate"></a>[Esempi ed evidenze verificate](guida-apim/14-migrazione-toolkit-cli.md#esempi-ed-evidenze-verificate)
   - <a name="consolidamento-del-tooling-su-main"></a>[Consolidamento del tooling su main](guida-apim/14-migrazione-toolkit-cli.md#consolidamento-del-tooling-su-main)
 
+  - [Appendice: procedura storica completa Toolkit v6 → CLI](guida-apim/14-appendice-toolkit.md)
+- [15. Policy fragments e context variables nello scenario OData](guida-apim/15-odata-policy-fragments.md)
+- [16. Import OpenAPI, API Version Sets e breaking change](guida-apim/16-import-openapi-versioning.md)
+- [17. Ricostruire il lab APIM da main](guida-apim/17-ricostruzione-lab-da-main.md)
+
 ## Come mantenere la guida
 
 Aggiungere nuovi capitoli in `docs/guida-apim/` con numerazione progressiva; aggiornare l'indice generale e i link di navigazione. Tenere separati i PoC e i loro target Azure. Le evidenze storiche sono conservate nei capitoli, distinguendo gli esperimenti verificati da quelli ancora da fare.

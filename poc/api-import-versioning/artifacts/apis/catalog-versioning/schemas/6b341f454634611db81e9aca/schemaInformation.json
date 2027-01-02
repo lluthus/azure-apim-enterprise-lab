@@ -1,0 +1,44 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis/schemas",
+  "name": "6b341f454634611db81e9aca",
+  "properties": {
+    "contentType": "application/vnd.oai.openapi.components+json",
+    "document": {
+      "components": {
+        "schemas": {
+          "Customer": {
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object",
+            "properties": {
+              "id": {
+                "pattern": "^-?(?:0|[1-9]\\d*)$",
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "format": "int32"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "CustomersGet200ApplicationJsonResponse": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Customer"
+            },
+            "x-apim-inline": true
+          }
+        }
+      }
+    }
+  }
+}

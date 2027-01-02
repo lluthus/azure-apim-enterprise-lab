@@ -1,0 +1,18 @@
+apis:
+  - toolkit-demo
+backends: []
+products: []
+namedValues: []
+loggers: []
+diagnostics: []
+tags: []
+policyFragments: []
+gateways: []
+versionSets: []
+groups: []
+subscriptions: []
+schemas: []
+policies: []
+policyRestrictions: []
+documentations: []
+workspaces: []

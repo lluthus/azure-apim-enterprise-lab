@@ -1,0 +1,55 @@
+openapi: 3.0.1
+info:
+  title: Catalog Versioning
+  version: ''
+servers:
+  - url: https://apim-lluthus-toolkit-dev.azure-api.net/lab-catalog
+paths:
+  /customers:
+    get:
+      tags:
+        - ApimLab.Backend
+      summary: list-customers
+      operationId: list-customers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Customer'
+              example:
+                - id: { }
+                  name: string
+components:
+  schemas:
+    Customer:
+      required:
+        - id
+        - name
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          anyOf:
+            - type: integer
+            - type: string
+          format: int32
+        name:
+          type: string
+  securitySchemes:
+    apiKeyHeader:
+      type: apiKey
+      name: Ocp-Apim-Subscription-Key
+      in: header
+    apiKeyQuery:
+      type: apiKey
+      name: subscription-key
+      in: query
+security:
+  - apiKeyHeader: [ ]
+  - apiKeyQuery: [ ]
+tags:
+  - name: ApimLab.Backend

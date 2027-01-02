@@ -1,0 +1,41 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis/operations",
+  "name": "list-customers",
+  "properties": {
+    "displayName": "list-customers",
+    "method": "GET",
+    "urlTemplate": "/customers",
+    "templateParameters": [],
+    "description": null,
+    "responses": [
+      {
+        "statusCode": 200,
+        "description": "OK",
+        "representations": [
+          {
+            "contentType": "application/json",
+            "examples": {
+              "default": {
+                "value": {
+                  "items": [
+                    {
+                      "id": {},
+                      "name": "string"
+                    }
+                  ]
+                }
+              }
+            },
+            "schemaId": "6b3421004634611db81e9adb",
+            "typeName": "CustomersGet200ApplicationJsonResponse",
+            "generatedSample": "{\r\n  \"items\": [\r\n    {\r\n      \"id\": {},\r\n      \"name\": \"string\"\r\n    }\r\n  ]\r\n}",
+            "sample": "{\r\n  \"items\": [\r\n    {\r\n      \"id\": {},\r\n      \"name\": \"string\"\r\n    }\r\n  ]\r\n}"
+          }
+        ],
+        "headers": []
+      }
+    ],
+    "policies": null,
+    "effectivePath": null
+  }
+}

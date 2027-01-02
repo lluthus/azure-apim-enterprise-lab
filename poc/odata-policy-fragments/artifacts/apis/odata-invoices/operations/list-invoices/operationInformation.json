@@ -1,0 +1,14 @@
+{
+  "type": "Microsoft.ApiManagement/service/apis/operations",
+  "name": "list-invoices",
+  "properties": {
+    "displayName": "List invoices",
+    "method": "GET",
+    "urlTemplate": "/",
+    "templateParameters": [],
+    "description": "",
+    "responses": [],
+    "policies": null,
+    "effectivePath": null
+  }
+}
